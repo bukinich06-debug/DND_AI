@@ -4,7 +4,9 @@ import type { IToolContext } from '@/services/llm/tools/types';
 import { combatToolByName, combatTools } from './combatTools';
 import { parseCombatReply, type ICombatReply } from './parseCombatReply';
 
-const MAX_ROUNDS = 5;
+const MAX_ROUNDS = 8;
+const LOG_PREFIX = '[combat-loop]';
+const GAME_TOOLS = ['resolve_player_attack', 'move_player_in_combat', 'use_player_consumable', 'use_player_disengage'];
 
 export interface IToolCallLog {
   name: string;
@@ -30,6 +32,39 @@ const parseToolArgs = (raw: string): unknown => {
   } catch {
     throw new Error('Некорректный JSON аргументов tool.');
   }
+};
+
+const clip = (text: string, max = 300): string => (text.length <= max ? text : `${text.slice(0, max)}…`);
+
+const resultErrorCode = (result: unknown): unknown => {
+  if (typeof result !== 'object' || result === null || !('errorCode' in result)) return undefined;
+  return (result as { errorCode?: unknown }).errorCode;
+};
+
+const resultError = (result: unknown): string | undefined => {
+  if (typeof result !== 'object' || result === null) return undefined;
+  const row = result as { error?: unknown; message?: unknown };
+  if (typeof row.error === 'string') return row.error;
+  if (typeof row.message === 'string') return row.message;
+  return undefined;
+};
+
+const summarizeTool = (log: IToolCallLog) => ({
+  name: log.name,
+  args: log.args,
+  ok: log.ok,
+  errorCode: resultErrorCode(log.result),
+  error: log.error ?? resultError(log.result),
+});
+
+const isGameToolSuccess = (log: IToolCallLog): boolean => {
+  if (!GAME_TOOLS.includes(log.name) || !log.ok) return false;
+  if (resultErrorCode(log.result) !== undefined) return false;
+  return true;
+};
+
+const logToolHistory = (toolCalls: IToolCallLog[]) => {
+  console.log(`${LOG_PREFIX} достигнут лимит раундов, история tools:`, JSON.stringify(toolCalls.map(summarizeTool)));
 };
 
 const runOneTool = async (call: ILlmToolCall, ctx: IToolContext): Promise<IToolCallLog> => {
@@ -83,10 +118,13 @@ export const runCombatToolLoop = async ({
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
     const assistant = await sendLlmChat({ messages: history, temperature: 0.3, tools: openAiTools });
     const calls = assistant.tool_calls;
+    const content = typeof assistant.content === 'string' ? assistant.content : '';
+
+    console.log(`${LOG_PREFIX} раунд ${round + 1} из ${MAX_ROUNDS}`);
+    console.log(`${LOG_PREFIX} ответ ассистента: ${clip(content.trim() || '(нет текста)')}`);
 
     if (!calls || calls.length === 0) {
-      const content = typeof assistant.content === 'string' ? assistant.content.trim() : '';
-      if (!content) throw new Error('Пустой ответ LLM.');
+      if (!content.trim()) throw new Error('Пустой ответ LLM.');
 
       const reply = parseCombatReply(content);
 
@@ -100,6 +138,7 @@ export const runCombatToolLoop = async ({
 
       if (looksLikeAttack(replyText) && !attackCalled) {
         attackWithoutToolAttempts++;
+        console.log(`${LOG_PREFIX} повторный запрос атаки, попытка ${attackWithoutToolAttempts}`);
 
         if (attackWithoutToolAttempts >= 2) {
           return {
@@ -136,12 +175,25 @@ export const runCombatToolLoop = async ({
     for (const call of calls) {
       const log = await runOneTool(call, ctx);
       toolCalls.push(log);
+      const summary = summarizeTool(log);
+      console.log(
+        `${LOG_PREFIX} tool ${summary.name} ok=${summary.ok}` +
+          `${summary.errorCode !== undefined ? ` errorCode=${String(summary.errorCode)}` : ''}` +
+          `${summary.error ? ` error=${summary.error}` : ''} args=${JSON.stringify(summary.args)}`
+      );
       history.push({
         role: 'tool',
         tool_call_id: call.id,
         content: JSON.stringify(log.ok ? { ok: true, result: log.result } : { ok: false, error: log.error }),
       });
     }
+  }
+
+  logToolHistory(toolCalls);
+
+  if (toolCalls.some(isGameToolSuccess)) {
+    console.log(`${LOG_PREFIX} есть успешный игровой tool — возвращаю результат без ошибки`);
+    return { say: '', do: null, toolCalls };
   }
 
   throw new Error('Превышен лимит вызовов tools за один ход игрока.');

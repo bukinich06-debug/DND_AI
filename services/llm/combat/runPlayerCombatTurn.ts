@@ -137,6 +137,10 @@ export const runPlayerCombatTurn = async (input: IRunPlayerCombatTurnParams): Pr
   };
 
   const rejection = analyzeRejection();
+  console.log('[combat-loop] analyzeRejection', {
+    rejected: rejection.rejected,
+    reason: rejection.reason,
+  });
   const say = sanitizeSay(reply.say);
 
   const endCheck = await checkEncounterEnd({ encounterId: input.encounterId });
