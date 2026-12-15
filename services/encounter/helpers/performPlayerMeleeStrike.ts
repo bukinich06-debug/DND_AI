@@ -90,6 +90,7 @@ export const performPlayerMeleeStrike = async ({
     isCritical: critResult.isCritical,
     isNatural20: critResult.isNatural20,
     isNatural1: critResult.isNatural1,
+    isAutocrit: critResult.reason === 'unconscious_melee_autocrit',
     attackRoll: attackRoll.value,
     attackRolls: attackRoll.rolls,
     rollMode,

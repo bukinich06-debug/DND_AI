@@ -15,3 +15,31 @@ export type {
 } from './types';
 export { playerDeclaredMove } from './helpers/playerDeclaredMove';
 export { parseEncounterOutcome } from './helpers/parseEncounterOutcome';
+export type {
+  TAttackOutcome,
+  IAttackRollMeta,
+  IDamageBreakdown,
+  IAttackDamageMeta,
+  IAttackLogMeta,
+  IMoveLogMeta,
+  IDeathSaveLogMeta,
+  IOutLogMeta,
+  IBonusLogMeta,
+  IStableLogMeta,
+  IMasterSayLogMeta,
+  IPlayerInputLogMeta,
+  IMonsterTurnLogMeta,
+  TMonsterTurnEvent,
+  TCombatLogMeta,
+} from './log';
+export {
+  inflectName,
+  formatName,
+  formatAttackMessage,
+  formatMoveMessage,
+  formatDeathSaveMessage,
+  formatOutMessage,
+  formatBonusMessage,
+  formatMonsterTurnMessage,
+  formatStableMessage,
+} from './log';

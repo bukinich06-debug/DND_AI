@@ -10,9 +10,19 @@ import { getActiveEncounter } from './getActiveEncounter';
 import { resetActionEconomy } from './actionEconomy';
 import { checkEncounterEnd } from './checkEncounterEnd';
 import { makeDeathSave } from '@/services/player/deathSaves/makeDeathSave';
-import { formatStrikeMessage } from '@/services/encounter/helpers/formatStrikeMessage';
+import { toAttackLogMeta } from '@/services/encounter/helpers/toAttackLogMeta';
 import type { IStrikeResult } from '@/services/encounter/helpers/strikeTypes';
-import type { IEncounterResult } from '@/domain/encounter';
+import {
+  formatDeathSaveMessage,
+  formatMonsterTurnMessage,
+  formatStableMessage,
+  type IBonusLogMeta,
+  type IDeathSaveLogMeta,
+  type IMoveLogMeta,
+  type IOutLogMeta,
+  type TMonsterTurnEvent,
+  type IEncounterResult,
+} from '@/domain/encounter';
 
 interface IAdvanceCombatTurnInput {
   campaignId: string;
@@ -156,21 +166,24 @@ export const advanceCombatTurn = async (input: IAdvanceCombatTurnInput): Promise
         campaignId: input.campaignId,
       });
 
-      let message = '';
-      if (deathSaveResult.isRevived) {
-        message = `${player.name} бросает спасбросок от смерти: натуральная 20! Игрок восстаёт с 1 HP.`;
-      } else if (deathSaveResult.isDead) {
-        message = `${player.name} бросает спасбросок от смерти: ${deathSaveResult.roll}. ${deathSaveResult.roll === 1 ? 'Два провала!' : 'Провал.'} Спасброски: ${deathSaveResult.deathSaveSuccess} успехов, ${deathSaveResult.deathSaveFail} провалов. ИГРОК МЁРТВ.`;
-      } else if (deathSaveResult.isStable) {
-        message = `${player.name} бросает спасбросок от смерти: ${deathSaveResult.roll}. ${deathSaveResult.success ? 'Успех!' : 'Провал.'} Спасброски: ${deathSaveResult.deathSaveSuccess} успехов, ${deathSaveResult.deathSaveFail} провалов. Игрок стабилен.`;
-      } else {
-        message = `${player.name} бросает спасбросок от смерти: ${deathSaveResult.roll}. ${deathSaveResult.success ? 'Успех!' : 'Провал.'} Спасброски: ${deathSaveResult.deathSaveSuccess} успехов, ${deathSaveResult.deathSaveFail} провалов.`;
-      }
+      const deathMeta: IDeathSaveLogMeta = {
+        kind: 'death_save',
+        actor: player.name,
+        roll: deathSaveResult.roll,
+        success: deathSaveResult.success,
+        isNat1: deathSaveResult.roll === 1,
+        isNat20: deathSaveResult.roll === 20,
+        deathSaveSuccess: deathSaveResult.deathSaveSuccess,
+        deathSaveFail: deathSaveResult.deathSaveFail,
+        isDead: deathSaveResult.isDead,
+        isStable: deathSaveResult.isStable,
+        isRevived: deathSaveResult.isRevived,
+      };
 
       const logEntry = {
         actorName: player.name,
-        message,
-        meta: { deathSaveResult },
+        message: formatDeathSaveMessage(deathMeta),
+        meta: deathMeta,
       };
       await encounterLogRepository.create({
         encounterId: encounter.id,
@@ -198,8 +211,8 @@ export const advanceCombatTurn = async (input: IAdvanceCombatTurnInput): Promise
     } else if (player.hpCurrent === 0 && player.isStable) {
       const stableEntry = {
         actorName: player.name,
-        message: `${player.name} стабилен, но без сознания`,
-        meta: { stable: true },
+        message: formatStableMessage(player.name),
+        meta: { kind: 'stable', actor: player.name },
       };
       await encounterLogRepository.create({
         encounterId: encounter.id,
@@ -234,10 +247,8 @@ export const advanceCombatTurn = async (input: IAdvanceCombatTurnInput): Promise
             !hasErrorCode(tc.result)
         );
 
-        const messages: string[] = [];
-        const events: unknown[] = [];
+        const events: TMonsterTurnEvent[] = [];
         const errorNotes: string[] = [];
-        let attackResultForMeta: Record<string, unknown> | null = null;
         let hasAttackRoll = false;
 
         for (const move of moveResults) {
@@ -246,12 +257,11 @@ export const advanceCombatTurn = async (input: IAdvanceCombatTurnInput): Promise
               movedFeet?: number;
               positionBefore?: number;
               positionAfter?: number;
-              distanceToTarget?: number;
               monsterName?: string;
+              targetName?: string;
               fled?: boolean;
-              errorCode?: string;
               interruptedByOpportunity?: boolean;
-              opportunityNotes?: string[];
+              opportunityAttacks?: IStrikeResult[];
             };
 
             if (hasErrorCode(move.result)) {
@@ -259,39 +269,30 @@ export const advanceCombatTurn = async (input: IAdvanceCombatTurnInput): Promise
               continue;
             }
 
-            if (res.interruptedByOpportunity && res.opportunityNotes && res.opportunityNotes.length > 0) {
-              messages.push(
-                `${res.monsterName || actorName} не смог отойти — провокация остановила его; ${res.opportunityNotes.join('; ')}`
-              );
-              events.push(move.result);
-              continue;
-            }
+            const actionArg =
+              move.args && typeof move.args === 'object' && 'action' in move.args
+                ? (move.args as { action?: string }).action
+                : undefined;
+            const action: IMoveLogMeta['action'] =
+              actionArg === 'approach' || actionArg === 'retreat' || actionArg === 'move_away' ? actionArg : 'approach';
 
-            if (res.movedFeet && res.movedFeet > 0) {
-              const action =
-                move.args && typeof move.args === 'object' && 'action' in move.args
-                  ? (move.args as { action?: string }).action
-                  : 'движется';
-              const actionText =
-                action === 'approach'
-                  ? 'приближается'
-                  : action === 'retreat' || action === 'move_away'
-                    ? 'отступает'
-                    : 'движется';
+            const interrupted = Boolean(res.interruptedByOpportunity);
+            const movedFeet = res.movedFeet ?? 0;
+            if (!interrupted && movedFeet <= 0 && !res.fled) continue;
 
-              const fledText = res.fled ? ' и сбегает из боя' : '';
-              const oaText =
-                res.opportunityNotes && res.opportunityNotes.length > 0 ? `; ${res.opportunityNotes.join('; ')}` : '';
-              const moveMessage = `${res.monsterName || actorName} ${actionText} на ${res.movedFeet} фт (позиция: ${res.positionBefore} → ${res.positionAfter}${res.distanceToTarget !== undefined ? `, дистанция до цели: ${res.distanceToTarget} фт` : ''})${fledText}${oaText}`;
-              messages.push(moveMessage);
-              events.push(move.result);
-            } else if (res.fled) {
-              messages.push(`${res.monsterName || actorName} сбегает из боя`);
-              events.push(move.result);
-            } else if (res.opportunityNotes && res.opportunityNotes.length > 0) {
-              messages.push(res.opportunityNotes.join('; '));
-              events.push(move.result);
-            }
+            const moveEvent: IMoveLogMeta = {
+              kind: 'move',
+              actor: res.monsterName || actorName,
+              target: res.targetName,
+              action,
+              movedFeet,
+              positionBefore: res.positionBefore ?? 0,
+              positionAfter: res.positionAfter ?? res.positionBefore ?? 0,
+              fled: res.fled,
+              interruptedByOpportunity: interrupted || undefined,
+              opportunityAttacks: res.opportunityAttacks?.map(toAttackLogMeta),
+            };
+            events.push(moveEvent);
           }
         }
 
@@ -300,31 +301,36 @@ export const advanceCombatTurn = async (input: IAdvanceCombatTurnInput): Promise
             const res = bonus.result as {
               ok?: boolean;
               kind?: string;
-              message?: string;
-              errorCode?: string;
+              trait?: string;
+              targetName?: string;
               movedFeet?: number;
-              positionBefore?: number;
-              positionAfter?: number;
-              distanceToTarget?: number;
               hidden?: boolean;
+              already?: boolean;
             };
 
-            if (hasErrorCode(bonus.result) && !res.message) {
+            if (hasErrorCode(bonus.result)) {
               errorNotes.push(formatMonsterErrorNote(bonus.result));
               continue;
             }
 
-            if (res.message) {
-              messages.push(res.message);
-              events.push(bonus.result);
-            }
+            if (!res.kind || res.already) continue;
+
+            const bonusEvent: IBonusLogMeta = {
+              kind: 'bonus',
+              actor: actorName,
+              bonusKind: res.kind,
+              trait: res.trait,
+              target: res.targetName,
+              movedFeet: res.movedFeet,
+              hidden: res.hidden,
+            };
+            events.push(bonusEvent);
           }
         }
 
         for (const attack of attackResults) {
           if (typeof attack.result === 'object' && attack.result !== null) {
             const res = attack.result as {
-              multiattack?: boolean;
               strikes?: IStrikeResult[];
               hit?: boolean;
               attackRoll?: number;
@@ -339,13 +345,12 @@ export const advanceCombatTurn = async (input: IAdvanceCombatTurnInput): Promise
 
             for (const strike of strikes) {
               if (strike.hit === undefined && strike.attackRoll === undefined) continue;
-              messages.push(formatStrikeMessage(strike));
+              events.push(toAttackLogMeta(strike));
               if (strike.attackRoll !== undefined) hasAttackRoll = true;
-            }
-
-            if (strikes.length > 0) {
-              events.push(attack.result);
-              attackResultForMeta = attack.result as Record<string, unknown>;
+              if (strike.targetIsOut) {
+                const outEvent: IOutLogMeta = { kind: 'out', name: strike.targetName, reason: 'hp' };
+                events.push(outEvent);
+              }
             }
           }
         }
@@ -367,16 +372,17 @@ export const advanceCombatTurn = async (input: IAdvanceCombatTurnInput): Promise
         const say = monsterResult.say.trim();
         const sayIsRussian = /[а-яё]/i.test(say);
         const sayIsAttack = looksLikeAttack(say);
-        const sayPrefix = say && sayIsRussian && (!sayIsAttack || hasAttackRoll) ? `«${say}» — ` : '';
+        const sayForLog = say && sayIsRussian && (!sayIsAttack || hasAttackRoll) ? say : undefined;
+        const message = formatMonsterTurnMessage(sayForLog, events);
 
-        if (messages.length > 0) {
+        if (events.length > 0) {
           const combinedEntry = {
             actorName,
-            message: `${sayPrefix}${messages.join('; ')}`,
+            message,
             meta: {
+              kind: 'monster_turn',
               say: monsterResult.say,
               events,
-              ...(attackResultForMeta || {}),
             },
           };
           await encounterLogRepository.create({
@@ -388,7 +394,7 @@ export const advanceCombatTurn = async (input: IAdvanceCombatTurnInput): Promise
           const errorEntry = {
             actorName,
             message: errorNotes.join('; '),
-            meta: { errorCodes: true, say: monsterResult.say },
+            meta: { kind: 'monster_turn', errorCodes: true, say: monsterResult.say, events: [] },
           };
           await encounterLogRepository.create({
             encounterId: encounter.id,
@@ -399,7 +405,7 @@ export const advanceCombatTurn = async (input: IAdvanceCombatTurnInput): Promise
           const sayEntry = {
             actorName,
             message: `«${say}»`,
-            meta: { say },
+            meta: { kind: 'monster_turn', say, events: [] },
           };
           await encounterLogRepository.create({
             encounterId: encounter.id,

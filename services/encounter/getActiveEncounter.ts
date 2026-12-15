@@ -18,6 +18,7 @@ interface IParticipantInfo {
   hpCurrent: number;
   hpMax: number;
   initiative: number;
+  order: number;
   feetFromPlayer: number;
   positionFeet: number;
   isOut: boolean;
@@ -127,6 +128,7 @@ export const getActiveEncounter = async (input: IGetActiveEncounterInput): Promi
       hpCurrent,
       hpMax,
       initiative: participant.initiative,
+      order: participant.order,
       feetFromPlayer: participant.feetFromPlayer,
       positionFeet: participant.positionFeet,
       isOut: participant.isOut,

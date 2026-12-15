@@ -5,6 +5,8 @@ export type {
   IMonsterAction,
   IMultiattackPart,
   TMonsterAttackType,
+  INameCases,
+  TNameCase,
 } from './types';
 export { getCatalogMonsterByKey } from './getByKey';
 export { searchMonsterCatalog } from './searchCatalog';
@@ -22,5 +24,8 @@ export {
   isMultiattackAction,
   expandMultiattack,
   pickDefaultAttack,
+  findCatalogNameCases,
+  inflectCatalogName,
+  splitNumberedName,
 } from './helpers';
 export type { TMonsterBonusKind } from './helpers';

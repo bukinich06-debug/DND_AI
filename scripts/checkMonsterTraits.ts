@@ -18,6 +18,11 @@ const orc = byKey('orc');
 const bandit = byKey('bandit');
 const skeleton = byKey('skeleton');
 
+for (const entry of catalog) {
+  assert(entry.nameCases.nom === entry.name, `${entry.key}: nom совпадает с name`);
+  assert(Boolean(entry.nameCases.gen && entry.nameCases.dat && entry.nameCases.acc), `${entry.key}: падежи`);
+}
+
 assert(hasCatalogTrait(goblin.traits, CATALOG_TRAIT.nimble), 'гоблин: Юркий');
 assert(!hasCatalogTrait(goblin.traits, CATALOG_TRAIT.aggressive), 'гоблин: нет Агрессивного');
 assert(JSON.stringify(bonusKindsFromTraits(goblin.traits)) === JSON.stringify(['disengage', 'hide']), 'гоблин: бонусы');

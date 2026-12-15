@@ -11,6 +11,7 @@ import {
 import { loadCatalog as loadItemCatalog } from '@/domain/item/catalog/loadCatalog';
 import { isMultiattackAction, loadCatalog } from '@/domain/monster';
 import { formatStrikeMessage } from '@/services/encounter/helpers/formatStrikeMessage';
+import { toAttackLogMeta } from '@/services/encounter/helpers/toAttackLogMeta';
 import type { IStrikeResult } from '@/services/encounter/helpers/strikeTypes';
 
 const assert = (cond: unknown, message: string) => {
@@ -131,6 +132,7 @@ const hit: IStrikeResult = {
   isCritical: false,
   isNatural20: false,
   isNatural1: false,
+  isAutocrit: false,
   attackRoll: 14,
   attackRolls: [14],
   rollMode: 'normal',
@@ -157,10 +159,11 @@ const hit: IStrikeResult = {
   isOpportunityAttack: false,
 };
 const hitText = formatStrikeMessage(hit);
-assert(hitText.includes('дробящий'), 'лог: тип урона');
-assert(hitText.includes('(уязвимость)'), 'лог: уязвимость');
-assert(hitText.includes('→ 14'), 'лог: урон после уязвимости');
-assert(hitText.includes('урон 3+2+2 → 7 дробящий (уязвимость) → 14'), 'лог: полная строка урона');
+assert(hitText.includes('дробящего'), 'лог: тип урона');
+assert(hitText.includes('попадание, 14 дробящего'), 'лог: попадание и урон');
+assert(hitText.includes('выбывает'), 'лог: выбывание');
+assert(!hitText.includes('HP'), 'лог: без HP');
+assert(!hitText.includes('vs AC'), 'лог: без vs AC');
 
 const immuneHit: IStrikeResult = {
   ...hit,
@@ -176,6 +179,12 @@ const immuneHit: IStrikeResult = {
   targetIsOut: false,
 };
 const immuneText = formatStrikeMessage(immuneHit);
-assert(immuneText.includes('яд (иммунитет) → 0'), 'лог: иммунитет обнуляет урон');
+assert(immuneText.includes('0 яда'), 'лог: иммунитет обнуляет урон');
+
+const hitMeta = toAttackLogMeta(hit);
+assert(hitMeta.damage?.modifiers?.includes('vulnerability'), 'мета: уязвимость');
+assert(hitMeta.damage?.total === 14 && hitMeta.damage.raw === 7, 'мета: raw и total');
+assert(hitMeta.hpBefore === 13 && hitMeta.hpAfter === 0, 'мета: hp');
+assert(toAttackLogMeta(immuneHit).damage?.modifiers?.includes('immunity'), 'мета: иммунитет');
 
 console.log('ok: damage types and resistances');

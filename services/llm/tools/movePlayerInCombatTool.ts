@@ -2,10 +2,48 @@ import { encounterParticipantRepository, encounterLogRepository, encounterReposi
 import { playerRepository } from '@/data/player';
 import { monsterInstanceRepository } from '@/data/monster';
 import { npcRepository } from '@/data/npc';
+import { formatMoveMessage, type IMoveLogMeta } from '@/domain/encounter';
 import { spendMovement } from '@/services/encounter/actionEconomy';
 import { formatStrikeMessage } from '@/services/encounter/helpers/formatStrikeMessage';
 import { resolveOpportunityAttacks } from '@/services/encounter/helpers/resolveOpportunityAttacks';
+import { toAttackLogMeta } from '@/services/encounter/helpers/toAttackLogMeta';
+import type { IStrikeResult } from '@/services/encounter/helpers/strikeTypes';
 import type { ILlmTool, IToolContext } from './types';
+
+const writeMoveLog = async (encounterId: string, actorName: string, meta: IMoveLogMeta): Promise<string | null> => {
+  const message = formatMoveMessage(meta);
+  if (!message) return null;
+  await encounterLogRepository.create({
+    encounterId,
+    actorName,
+    message,
+    meta,
+  });
+  return message;
+};
+
+const moveMeta = (input: {
+  actor: string;
+  target?: string;
+  action: 'approach' | 'retreat' | 'move_away';
+  movedFeet: number;
+  positionBefore: number;
+  positionAfter: number;
+  fled?: boolean;
+  interruptedByOpportunity?: boolean;
+  opportunityAttacks?: IStrikeResult[];
+}): IMoveLogMeta => ({
+  kind: 'move',
+  actor: input.actor,
+  target: input.target,
+  action: input.action,
+  movedFeet: input.movedFeet,
+  positionBefore: input.positionBefore,
+  positionAfter: input.positionAfter,
+  fled: input.fled,
+  interruptedByOpportunity: input.interruptedByOpportunity,
+  opportunityAttacks: input.opportunityAttacks?.map(toAttackLogMeta),
+});
 
 interface IMovePlayerInCombatArgs {
   playerId: string;
@@ -159,12 +197,20 @@ export const movePlayerInCombatTool: ILlmTool = {
 
       if (interruptedByOpportunity) {
         if (ctx.encounterId) {
-          await encounterLogRepository.create({
-            encounterId: ctx.encounterId,
-            actorName: player.name,
-            message: `пытался двинуться к ${targetName}, но провокация остановила его; ${opportunityNotes.join('; ')}`,
-            meta: { action: 'approach', interruptedByOpportunity: true, opportunityAttacks },
-          });
+          await writeMoveLog(
+            ctx.encounterId,
+            player.name,
+            moveMeta({
+              actor: player.name,
+              target: targetName,
+              action: 'approach',
+              movedFeet: 0,
+              positionBefore,
+              positionAfter: positionBefore,
+              interruptedByOpportunity: true,
+              opportunityAttacks,
+            })
+          );
         }
         return {
           movedFeet: 0,
@@ -203,21 +249,20 @@ export const movePlayerInCombatTool: ILlmTool = {
         await encounterParticipantRepository.update(p.id, { feetFromPlayer: newFeetFromPlayer });
       }
 
-      if (ctx.encounterId) {
-        await encounterLogRepository.create({
-          encounterId: ctx.encounterId,
-          actorName: player.name,
-          message: `движется к ${targetName} на ${actualMove} фт (позиция: ${positionBefore} → ${positionAfter}, дистанция до цели: ${distance} → ${Math.abs(positionAfter - targetPosition)} фт)${opportunityNotes.length ? `; ${opportunityNotes.join('; ')}` : ''}`,
-          meta: {
+      if (ctx.encounterId && actualMove > 0) {
+        await writeMoveLog(
+          ctx.encounterId,
+          player.name,
+          moveMeta({
+            actor: player.name,
+            target: targetName,
             action: 'approach',
             movedFeet: actualMove,
             positionBefore,
             positionAfter,
-            distanceToTarget: Math.abs(positionAfter - targetPosition),
-            speed,
             opportunityAttacks,
-          },
-        });
+          })
+        );
       }
 
       return {
@@ -273,12 +318,19 @@ export const movePlayerInCombatTool: ILlmTool = {
 
       if (interruptedByOpportunity) {
         if (ctx.encounterId) {
-          await encounterLogRepository.create({
-            encounterId: ctx.encounterId,
-            actorName: player.name,
-            message: `пытался отступить, но провокация остановила его; ${opportunityNotes.join('; ')}`,
-            meta: { action: 'retreat', interruptedByOpportunity: true, opportunityAttacks },
-          });
+          await writeMoveLog(
+            ctx.encounterId,
+            player.name,
+            moveMeta({
+              actor: player.name,
+              action: 'retreat',
+              movedFeet: 0,
+              positionBefore,
+              positionAfter: positionBefore,
+              interruptedByOpportunity: true,
+              opportunityAttacks,
+            })
+          );
         }
         return {
           movedFeet: 0,
@@ -327,31 +379,24 @@ export const movePlayerInCombatTool: ILlmTool = {
         fled = true;
       }
 
-      if (ctx.encounterId) {
+      if (ctx.encounterId && (actualMove > 0 || fled)) {
         const { checkEncounterEnd } = await import('@/services/encounter/checkEncounterEnd');
 
-        await encounterLogRepository.create({
-          encounterId: ctx.encounterId,
-          actorName: player.name,
-          message: `${
-            fled
-              ? `отступает на ${actualMove} фт (позиция: ${positionBefore} → ${positionAfter}) и сбегает из боя (дистанция >120 фт от всех противников)`
-              : `отступает на ${actualMove} фт (позиция: ${positionBefore} → ${positionAfter})`
-          }${opportunityNotes.length ? `; ${opportunityNotes.join('; ')}` : ''}`,
-          meta: {
+        await writeMoveLog(
+          ctx.encounterId,
+          player.name,
+          moveMeta({
+            actor: player.name,
             action: 'retreat',
             movedFeet: actualMove,
             positionBefore,
             positionAfter,
-            speed,
             fled,
             opportunityAttacks,
-          },
-        });
+          })
+        );
 
-        if (fled) {
-          await checkEncounterEnd({ encounterId: ctx.encounterId });
-        }
+        if (fled) await checkEncounterEnd({ encounterId: ctx.encounterId });
       }
 
       return {
