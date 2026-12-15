@@ -1,0 +1,14 @@
+{
+  "id": "hobgoblinAndWolf",
+  "name": "Хобгоблин и волк",
+  "description": "Хобгоблин ближе, волк чуть дальше. У героя свой набор предметов.",
+  "enemies": [
+    { "monster": "hobgoblin", "count": 1, "distance": 20 },
+    { "monster": "wolf", "count": 1, "distance": 35 }
+  ],
+  "hero": {
+    "hp": 18,
+    "level": 2,
+    "items": ["longsword", "shield", "leatherArmor", "potionOfHealing"]
+  }
+}

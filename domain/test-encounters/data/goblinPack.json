@@ -1,0 +1,6 @@
+{
+  "id": "goblinPack",
+  "name": "Стая гоблинов",
+  "description": "Трое гоблинов на средней дистанции.",
+  "enemies": [{ "monster": "goblin", "count": 3, "distance": 25 }]
+}
