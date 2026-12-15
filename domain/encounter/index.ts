@@ -11,15 +11,21 @@ export type {
   ICreateEncounterLog,
   IEncounterLogRepository,
   IEncounterResult,
+  IEncounterMonsterRef,
   TEncounterOutcome,
+  THeroFate,
 } from './types';
 export { playerDeclaredMove } from './helpers/playerDeclaredMove';
 export { parseEncounterOutcome } from './helpers/parseEncounterOutcome';
+export { logsHaveEnemyLeft } from './helpers/logsHaveEnemyLeft';
+export { resolveEncounterEnd } from './helpers/resolveEncounterEnd';
+export type { IEncounterEndMonster } from './helpers/resolveEncounterEnd';
 export type {
   TAttackOutcome,
   IAttackRollMeta,
   IDamageBreakdown,
   IAttackDamageMeta,
+  IMultiattackMeta,
   IAttackLogMeta,
   IMoveLogMeta,
   IDeathSaveLogMeta,

@@ -1,6 +1,7 @@
-import type { IEncounterLog, IEncounterResult, TEncounterOutcome } from '../types';
+import type { IEncounterLog, IEncounterResult, TEncounterOutcome, THeroFate } from '../types';
 
-const OUTCOMES: TEncounterOutcome[] = ['victory', 'captured', 'defeat', 'fled'];
+const OUTCOMES: TEncounterOutcome[] = ['victory', 'captured', 'defeat', 'fled', 'abandoned'];
+const HERO_FATES: THeroFate[] = ['dead', 'stable', 'revived'];
 
 const asOutcome = (value: unknown): TEncounterOutcome | null => {
   if (typeof value !== 'string') return null;
@@ -12,7 +13,12 @@ const asStringArray = (value: unknown): string[] => {
   return value.filter((item): item is string => typeof item === 'string');
 };
 
-const asDefeatedMonsters = (value: unknown): IEncounterResult['defeatedMonsters'] => {
+const asHeroFate = (value: unknown): THeroFate | undefined => {
+  if (typeof value !== 'string') return undefined;
+  return HERO_FATES.includes(value as THeroFate) ? (value as THeroFate) : undefined;
+};
+
+const asMonsterRefs = (value: unknown): IEncounterResult['defeatedMonsters'] => {
   if (!Array.isArray(value)) return [];
   const rows: IEncounterResult['defeatedMonsters'] = [];
   for (const item of value) {
@@ -35,13 +41,17 @@ export const parseEncounterOutcome = (logs: IEncounterLog[]): IEncounterResult |
     const outcome = asOutcome(row.outcome);
     if (!outcome) continue;
 
+    const heroFate = asHeroFate(row.heroFate);
     return {
       victory: Boolean(row.victory),
       outcome,
       defeated: asStringArray(row.defeated),
       survivors: asStringArray(row.survivors),
-      defeatedMonsters: asDefeatedMonsters(row.defeatedMonsters),
+      defeatedMonsters: asMonsterRefs(row.defeatedMonsters),
       capturedBy: asStringArray(row.capturedBy),
+      leftEnemies: asMonsterRefs(row.leftEnemies),
+      ...(typeof row.heroSurvived === 'boolean' ? { heroSurvived: row.heroSurvived } : {}),
+      ...(heroFate ? { heroFate } : {}),
     };
   }
   return null;

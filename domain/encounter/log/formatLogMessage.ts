@@ -6,7 +6,7 @@ import type {
   IOutLogMeta,
   TMonsterTurnEvent,
 } from './types';
-import { capSentence, formatName, inflectWeapon, isRangedWeaponName } from './inflectName';
+import { capSentence, formatName, inflectName, inflectWeapon, isRangedWeaponName } from './inflectName';
 
 const DAMAGE_TYPE_GEN: Record<string, string> = {
   колющий: 'колющего',
@@ -103,6 +103,7 @@ export const formatDeathSaveMessage = (event: IDeathSaveLogMeta): string => {
 
 export const formatOutMessage = (event: IOutLogMeta): string => {
   const name = formatName(event.name, 'nom', 'start');
+  if (event.reason === 'left') return capSentence(`${name} покидает бой`);
   if (event.reason === 'fled') return capSentence(`${name} сбегает из боя`);
   if (event.reason === 'death') return capSentence(`${name} погибает`);
   return capSentence(`${name} выбывает из боя`);
@@ -118,15 +119,73 @@ export const formatBonusMessage = (event: IBonusLogMeta): string => {
   return capSentence(`${actor} использует бонусное действие`);
 };
 
+const COUNT_WORDS = ['', 'один', 'два', 'три', 'четыре'] as const;
+
+const hitCountPhrase = (n: number): { count: string; word: string } => {
+  const n10 = n % 10;
+  const n100 = n % 100;
+  const count = n >= 1 && n <= 4 ? COUNT_WORDS[n] : String(n);
+  if (n10 === 1 && n100 !== 11) return { count, word: 'удар' };
+  if (n10 >= 2 && n10 <= 4 && (n100 < 12 || n100 > 14)) return { count, word: 'удара' };
+  return { count, word: 'ударов' };
+};
+
+const formatMultiattackClause = (attacks: IAttackLogMeta[]): string => {
+  const first = attacks[0];
+  const actor = formatName(first.attacker, 'nom', 'start');
+  const multiName = inflectName(first.multiattack?.name ?? 'Мультиатака', 'acc').toLowerCase();
+  const labels = attacks.map((event) => attackLabel(event));
+  const uniqueLabels = [...new Set(labels.filter((label): label is string => Boolean(label)))];
+  const allSame = uniqueLabels.length <= 1;
+
+  let intro: string;
+  if (allSame && uniqueLabels[0]) {
+    const { count, word } = hitCountPhrase(attacks.length);
+    const weaponIns = inflectWeapon(uniqueLabels[0], 'ins').toLowerCase();
+    intro = `${actor} применяет ${multiName}: ${count} ${word} ${weaponIns}`;
+  } else if (uniqueLabels.length > 0) {
+    intro = `${actor} применяет ${multiName}: ${uniqueLabels.map((label) => label.toLowerCase()).join(' и ')}`;
+  } else {
+    const { count, word } = hitCountPhrase(attacks.length);
+    intro = `${actor} применяет ${multiName}: ${count} ${word}`;
+  }
+
+  const strikes = attacks.map((event, index) => {
+    const label = attackLabel(event);
+    const nameBit = !allSame && label ? ` (${label.toLowerCase()})` : '';
+    const result = outcomeText(event);
+    const dmg = damageText(event);
+    const hitPart = dmg ? `${result}, ${dmg}` : result;
+    return `${index + 1}-й удар${nameBit}: ${hitPart}`;
+  });
+
+  return `${intro}. ${strikes.join('. ')}`;
+};
+
 export const formatMonsterTurnMessage = (say: string | undefined, events: TMonsterTurnEvent[]): string => {
   const parts: string[] = [];
-  for (const event of events) {
+  let i = 0;
+  while (i < events.length) {
+    const event = events[i];
+    if (event.kind === 'attack' && event.multiattack) {
+      const group: IAttackLogMeta[] = [];
+      const multiName = event.multiattack.name;
+      while (i < events.length) {
+        const next = events[i];
+        if (next.kind !== 'attack' || next.multiattack?.name !== multiName) break;
+        group.push(next);
+        i += 1;
+      }
+      parts.push(formatMultiattackClause(group));
+      continue;
+    }
     if (event.kind === 'attack') parts.push(attackClause(event, 'start', { skipOut: true }));
     else if (event.kind === 'move') {
       const text = formatMoveMessage(event);
       if (text) parts.push(text);
     } else if (event.kind === 'out') parts.push(formatOutMessage(event));
     else if (event.kind === 'bonus') parts.push(formatBonusMessage(event));
+    i += 1;
   }
 
   const body = parts.join('. ');

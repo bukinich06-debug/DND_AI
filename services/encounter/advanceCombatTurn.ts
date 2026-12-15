@@ -10,16 +10,18 @@ import { getActiveEncounter } from './getActiveEncounter';
 import { resetActionEconomy } from './actionEconomy';
 import { checkEncounterEnd } from './checkEncounterEnd';
 import { makeDeathSave } from '@/services/player/deathSaves/makeDeathSave';
-import { toAttackLogMeta } from '@/services/encounter/helpers/toAttackLogMeta';
-import type { IStrikeResult } from '@/services/encounter/helpers/strikeTypes';
+import { actVsDownedHero, shouldActVsDownedHero } from '@/services/encounter/helpers/actVsDownedHero';
+import {
+  collectMonsterTurnEvents,
+  hasErrorCode,
+  toolCallsHaveAttackRoll,
+  type IToolCallLike,
+} from '@/services/encounter/helpers/collectMonsterTurnEvents';
 import {
   formatDeathSaveMessage,
   formatMonsterTurnMessage,
   formatStableMessage,
-  type IBonusLogMeta,
   type IDeathSaveLogMeta,
-  type IMoveLogMeta,
-  type IOutLogMeta,
   type TMonsterTurnEvent,
   type IEncounterResult,
 } from '@/domain/encounter';
@@ -35,20 +37,6 @@ interface ILogEntry {
   message: string;
   meta?: unknown;
 }
-
-interface IToolCallLike {
-  name: string;
-  args: unknown;
-  ok?: boolean;
-  result?: unknown;
-  error?: string;
-}
-
-const hasErrorCode = (result: unknown): boolean =>
-  typeof result === 'object' &&
-  result !== null &&
-  'errorCode' in result &&
-  Boolean((result as { errorCode?: unknown }).errorCode);
 
 const formatMonsterErrorNote = (result: unknown, fallback?: string): string => {
   if (typeof result === 'object' && result !== null) {
@@ -196,6 +184,7 @@ export const advanceCombatTurn = async (input: IAdvanceCombatTurnInput): Promise
       }
 
       if (deathSaveResult.isRevived) {
+        const endCheck = await checkEncounterEnd({ encounterId: encounter.id });
         const revivedEncounter = await getActiveEncounter({
           campaignId: input.campaignId,
           playerId: input.playerId,
@@ -205,7 +194,8 @@ export const advanceCombatTurn = async (input: IAdvanceCombatTurnInput): Promise
           success: true,
           encounter: revivedEncounter.encounter,
           newLogEntries,
-          encounterEnded: false,
+          encounterEnded: endCheck.ended,
+          encounterResult: endCheck.result ?? revivedEncounter.encounterResult ?? undefined,
         };
       }
     } else if (player.hpCurrent === 0 && player.isStable) {
@@ -230,188 +220,110 @@ export const advanceCombatTurn = async (input: IAdvanceCombatTurnInput): Promise
         await encounterParticipantRepository.update(currentParticipant.id, { isOut: true });
     } else {
       try {
-        const monsterResult = await runMonsterCombatTurn({
-          campaignId: input.campaignId,
-          encounterId: encounter.id,
-          monsterInstanceId: currentParticipant.monsterInstanceId,
-        });
+        const playerParticipant = orderedParticipants.find((p) => p.playerId);
+        const hasLivingAlly = orderedParticipants.some((p) => p.npcId && !p.isOut);
+        const hero = playerParticipant?.playerId ? await playerRepository.getById(playerParticipant.playerId) : null;
+        const useDownedStub =
+          hero != null &&
+          playerParticipant != null &&
+          shouldActVsDownedHero({
+            playerHp: hero.hpCurrent,
+            playerDead: hero.dead,
+            hasLivingAlly,
+          });
 
-        const moveResults = monsterResult.toolCalls.filter((tc) => tc.name === 'move_in_combat' && tc.result);
-        const bonusResults = monsterResult.toolCalls.filter((tc) => tc.name === 'use_monster_bonus' && tc.result);
-        const attackResults = monsterResult.toolCalls.filter(
-          (tc) =>
-            tc.name === 'resolve_monster_attack' &&
-            tc.result &&
-            typeof tc.result === 'object' &&
-            tc.result !== null &&
-            !hasErrorCode(tc.result)
-        );
-
-        const events: TMonsterTurnEvent[] = [];
-        const errorNotes: string[] = [];
-        let hasAttackRoll = false;
-
-        for (const move of moveResults) {
-          if (typeof move.result === 'object' && move.result !== null) {
-            const res = move.result as {
-              movedFeet?: number;
-              positionBefore?: number;
-              positionAfter?: number;
-              monsterName?: string;
-              targetName?: string;
-              fled?: boolean;
-              interruptedByOpportunity?: boolean;
-              opportunityAttacks?: IStrikeResult[];
+        if (useDownedStub && playerParticipant && monsterInstance) {
+          const stub = await actVsDownedHero({
+            campaignId: input.campaignId,
+            encounterId: encounter.id,
+            monsterInstanceId: currentParticipant.monsterInstanceId,
+            monsterParticipantId: currentParticipant.id,
+            playerParticipantId: playerParticipant.id,
+            actorName,
+            catalogKey: monsterInstance.catalogKey,
+          });
+          const message = formatMonsterTurnMessage(undefined, stub.events);
+          if (stub.events.length > 0) {
+            const combinedEntry = {
+              actorName,
+              message,
+              meta: { kind: 'monster_turn', events: stub.events },
             };
+            await encounterLogRepository.create({
+              encounterId: encounter.id,
+              ...combinedEntry,
+            });
+            newLogEntries.push(combinedEntry);
+          }
+        } else {
+          const monsterResult = await runMonsterCombatTurn({
+            campaignId: input.campaignId,
+            encounterId: encounter.id,
+            monsterInstanceId: currentParticipant.monsterInstanceId,
+          });
 
-            if (hasErrorCode(move.result)) {
-              errorNotes.push(formatMonsterErrorNote(move.result));
+          const events: TMonsterTurnEvent[] = collectMonsterTurnEvents(actorName, monsterResult.toolCalls);
+          const errorNotes: string[] = [];
+          const hasAttackRoll = toolCallsHaveAttackRoll(monsterResult.toolCalls);
+
+          for (const tc of monsterResult.toolCalls as IToolCallLike[]) {
+            if (tc.name === 'use_monster_bonus') {
+              if (!tc.ok) errorNotes.push(formatMonsterErrorNote(tc.result, tc.error || 'действие невозможно'));
               continue;
             }
-
-            const actionArg =
-              move.args && typeof move.args === 'object' && 'action' in move.args
-                ? (move.args as { action?: string }).action
-                : undefined;
-            const action: IMoveLogMeta['action'] =
-              actionArg === 'approach' || actionArg === 'retreat' || actionArg === 'move_away' ? actionArg : 'approach';
-
-            const interrupted = Boolean(res.interruptedByOpportunity);
-            const movedFeet = res.movedFeet ?? 0;
-            if (!interrupted && movedFeet <= 0 && !res.fled) continue;
-
-            const moveEvent: IMoveLogMeta = {
-              kind: 'move',
-              actor: res.monsterName || actorName,
-              target: res.targetName,
-              action,
-              movedFeet,
-              positionBefore: res.positionBefore ?? 0,
-              positionAfter: res.positionAfter ?? res.positionBefore ?? 0,
-              fled: res.fled,
-              interruptedByOpportunity: interrupted || undefined,
-              opportunityAttacks: res.opportunityAttacks?.map(toAttackLogMeta),
-            };
-            events.push(moveEvent);
-          }
-        }
-
-        for (const bonus of bonusResults) {
-          if (typeof bonus.result === 'object' && bonus.result !== null) {
-            const res = bonus.result as {
-              ok?: boolean;
-              kind?: string;
-              trait?: string;
-              targetName?: string;
-              movedFeet?: number;
-              hidden?: boolean;
-              already?: boolean;
-            };
-
-            if (hasErrorCode(bonus.result)) {
-              errorNotes.push(formatMonsterErrorNote(bonus.result));
-              continue;
-            }
-
-            if (!res.kind || res.already) continue;
-
-            const bonusEvent: IBonusLogMeta = {
-              kind: 'bonus',
-              actor: actorName,
-              bonusKind: res.kind,
-              trait: res.trait,
-              target: res.targetName,
-              movedFeet: res.movedFeet,
-              hidden: res.hidden,
-            };
-            events.push(bonusEvent);
-          }
-        }
-
-        for (const attack of attackResults) {
-          if (typeof attack.result === 'object' && attack.result !== null) {
-            const res = attack.result as {
-              strikes?: IStrikeResult[];
-              hit?: boolean;
-              attackRoll?: number;
-            };
-
-            const strikes =
-              res.strikes && res.strikes.length > 0
-                ? res.strikes
-                : res.attackRoll !== undefined
-                  ? [res as IStrikeResult]
-                  : [];
-
-            for (const strike of strikes) {
-              if (strike.hit === undefined && strike.attackRoll === undefined) continue;
-              events.push(toAttackLogMeta(strike));
-              if (strike.attackRoll !== undefined) hasAttackRoll = true;
-              if (strike.targetIsOut) {
-                const outEvent: IOutLogMeta = { kind: 'out', name: strike.targetName, reason: 'hp' };
-                events.push(outEvent);
-              }
+            if (tc.name !== 'resolve_monster_attack' && tc.name !== 'move_in_combat') continue;
+            if (tc.ok && hasErrorCode(tc.result)) {
+              if (tc.name === 'move_in_combat') continue;
+              errorNotes.push(formatMonsterErrorNote(tc.result));
+            } else if (!tc.ok) {
+              errorNotes.push(formatMonsterErrorNote(tc.result, tc.error || 'действие невозможно'));
             }
           }
-        }
 
-        for (const tc of monsterResult.toolCalls as IToolCallLike[]) {
-          if (tc.name === 'use_monster_bonus') {
-            if (!tc.ok) errorNotes.push(formatMonsterErrorNote(tc.result, tc.error || 'действие невозможно'));
-            continue;
+          const say = monsterResult.say.trim();
+          const sayIsRussian = /[а-яё]/i.test(say);
+          const sayIsAttack = looksLikeAttack(say);
+          const sayForLog = say && sayIsRussian && (!sayIsAttack || hasAttackRoll) ? say : undefined;
+          const message = formatMonsterTurnMessage(sayForLog, events);
+
+          if (events.length > 0) {
+            const combinedEntry = {
+              actorName,
+              message,
+              meta: {
+                kind: 'monster_turn',
+                say: monsterResult.say,
+                events,
+              },
+            };
+            await encounterLogRepository.create({
+              encounterId: encounter.id,
+              ...combinedEntry,
+            });
+            newLogEntries.push(combinedEntry);
+          } else if (errorNotes.length > 0) {
+            const errorEntry = {
+              actorName,
+              message: errorNotes.join('; '),
+              meta: { kind: 'monster_turn', errorCodes: true, say: monsterResult.say, events: [] },
+            };
+            await encounterLogRepository.create({
+              encounterId: encounter.id,
+              ...errorEntry,
+            });
+            newLogEntries.push(errorEntry);
+          } else if (say && sayIsRussian && !sayIsAttack) {
+            const sayEntry = {
+              actorName,
+              message: `«${say}»`,
+              meta: { kind: 'monster_turn', say, events: [] },
+            };
+            await encounterLogRepository.create({
+              encounterId: encounter.id,
+              ...sayEntry,
+            });
+            newLogEntries.push(sayEntry);
           }
-          if (tc.name !== 'resolve_monster_attack' && tc.name !== 'move_in_combat') continue;
-          if (tc.ok && hasErrorCode(tc.result)) {
-            if (tc.name === 'move_in_combat') continue;
-            errorNotes.push(formatMonsterErrorNote(tc.result));
-          } else if (!tc.ok) {
-            errorNotes.push(formatMonsterErrorNote(tc.result, tc.error || 'действие невозможно'));
-          }
-        }
-
-        const say = monsterResult.say.trim();
-        const sayIsRussian = /[а-яё]/i.test(say);
-        const sayIsAttack = looksLikeAttack(say);
-        const sayForLog = say && sayIsRussian && (!sayIsAttack || hasAttackRoll) ? say : undefined;
-        const message = formatMonsterTurnMessage(sayForLog, events);
-
-        if (events.length > 0) {
-          const combinedEntry = {
-            actorName,
-            message,
-            meta: {
-              kind: 'monster_turn',
-              say: monsterResult.say,
-              events,
-            },
-          };
-          await encounterLogRepository.create({
-            encounterId: encounter.id,
-            ...combinedEntry,
-          });
-          newLogEntries.push(combinedEntry);
-        } else if (errorNotes.length > 0) {
-          const errorEntry = {
-            actorName,
-            message: errorNotes.join('; '),
-            meta: { kind: 'monster_turn', errorCodes: true, say: monsterResult.say, events: [] },
-          };
-          await encounterLogRepository.create({
-            encounterId: encounter.id,
-            ...errorEntry,
-          });
-          newLogEntries.push(errorEntry);
-        } else if (say && sayIsRussian && !sayIsAttack) {
-          const sayEntry = {
-            actorName,
-            message: `«${say}»`,
-            meta: { kind: 'monster_turn', say, events: [] },
-          };
-          await encounterLogRepository.create({
-            encounterId: encounter.id,
-            ...sayEntry,
-          });
-          newLogEntries.push(sayEntry);
         }
       } catch (monsterError) {
         const errorEntry = {

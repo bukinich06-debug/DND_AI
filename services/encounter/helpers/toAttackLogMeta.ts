@@ -40,6 +40,7 @@ export const toAttackLogMeta = (res: IStrikeResult): IAttackLogMeta => {
 
   if (res.weaponName) meta.weapon = res.weaponName;
   if (res.attackName) meta.attackName = res.attackName;
+  if (res.multiattack) meta.multiattack = res.multiattack;
 
   if (res.hit && res.damageTotal !== undefined) {
     meta.damage = {

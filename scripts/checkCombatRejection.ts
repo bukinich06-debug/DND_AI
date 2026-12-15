@@ -86,9 +86,11 @@ const outcome = parseEncounterOutcome([
       survivors: ['Волк'],
       defeatedMonsters: [],
       capturedBy: [],
+      leftEnemies: [],
     },
   },
 ]);
 assert(outcome?.outcome === 'defeat' && outcome.defeated[0] === 'Герой', 'исход из лога');
+assert(outcome?.leftEnemies.length === 0, 'старый исход: leftEnemies пустой');
 
 console.log('ok: combat rejection helpers');

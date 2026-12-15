@@ -7,15 +7,25 @@ export interface IEncounter {
   locationId: string | null;
 }
 
-export type TEncounterOutcome = 'victory' | 'captured' | 'defeat' | 'fled';
+export type TEncounterOutcome = 'victory' | 'captured' | 'defeat' | 'fled' | 'abandoned';
+
+export type THeroFate = 'dead' | 'stable' | 'revived';
+
+export interface IEncounterMonsterRef {
+  name: string;
+  catalogKey: string;
+}
 
 export interface IEncounterResult {
   victory: boolean;
   outcome: TEncounterOutcome;
   defeated: string[];
   survivors: string[];
-  defeatedMonsters: Array<{ name: string; catalogKey: string }>;
+  defeatedMonsters: IEncounterMonsterRef[];
   capturedBy: string[];
+  leftEnemies: IEncounterMonsterRef[];
+  heroSurvived?: boolean;
+  heroFate?: THeroFate;
 }
 
 export type ICreateEncounter = Omit<IEncounter, 'id' | 'round' | 'currentTurnIndex' | 'status'> & {

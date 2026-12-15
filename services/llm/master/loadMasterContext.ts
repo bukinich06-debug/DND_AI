@@ -43,11 +43,14 @@ export interface IMasterContext {
   npcs: Array<{ name: string; title: string | null; location: string | null; shopSpecialtyKey: string | null }>;
   lastEncounterResult: {
     victory: boolean;
-    outcome?: 'victory' | 'captured' | 'defeat' | 'fled';
+    outcome?: 'victory' | 'captured' | 'defeat' | 'fled' | 'abandoned';
     defeated: string[];
     survivors: string[];
     defeatedMonsters: Array<{ name: string; catalogKey: string }>;
     capturedBy?: string[];
+    leftEnemies?: Array<{ name: string; catalogKey: string }>;
+    heroSurvived?: boolean;
+    heroFate?: 'dead' | 'stable' | 'revived';
   } | null;
 }
 
@@ -99,11 +102,14 @@ export const loadMasterContext = async ({
     if (lastLog.meta && typeof lastLog.meta === 'object') {
       const meta = lastLog.meta as {
         victory?: boolean;
-        outcome?: 'victory' | 'captured' | 'defeat' | 'fled';
+        outcome?: 'victory' | 'captured' | 'defeat' | 'fled' | 'abandoned';
         defeated?: string[];
         survivors?: string[];
         defeatedMonsters?: Array<{ name: string; catalogKey: string }>;
         capturedBy?: string[];
+        leftEnemies?: Array<{ name: string; catalogKey: string }>;
+        heroSurvived?: boolean;
+        heroFate?: 'dead' | 'stable' | 'revived';
       };
       if (
         meta.victory !== undefined &&
@@ -118,6 +124,9 @@ export const loadMasterContext = async ({
           survivors: meta.survivors,
           defeatedMonsters: meta.defeatedMonsters,
           capturedBy: meta.capturedBy,
+          leftEnemies: meta.leftEnemies,
+          heroSurvived: meta.heroSurvived,
+          heroFate: meta.heroFate,
         };
       }
     }
