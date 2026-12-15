@@ -3,6 +3,7 @@ import type {
   IMonsterAction,
   IMonsterCatalogEntry,
   IMultiattackPart,
+  INameCases,
   TMonsterAttackType,
 } from './types';
 import { isMultiattackAction, isMultiattackName } from './helpers/multiattack';
@@ -15,6 +16,7 @@ const ALLOWED = new Set([
   'key',
   'aliases',
   'name',
+  'nameCases',
   'summary',
   'size',
   'creatureType',
@@ -44,6 +46,21 @@ const ALLOWED = new Set([
   'lootCoinsCp',
   'finishesDowned',
 ]);
+
+const CASE_KEYS: Array<keyof INameCases> = ['nom', 'gen', 'dat', 'acc', 'ins', 'pre'];
+
+const parseNameCases = (raw: unknown, where: string): INameCases => {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw))
+    throw new Error(`${where}: nameCases — объект с падежами (nom, gen, dat, acc, ins, pre).`);
+
+  const row = raw as Record<string, unknown>;
+  const result = {} as INameCases;
+  for (const key of CASE_KEYS) {
+    if (typeof row[key] !== 'string' || !row[key].trim()) throw new Error(`${where}.nameCases: ${key} обязателен.`);
+    result[key] = row[key].trim();
+  }
+  return result;
+};
 
 const validateAbility = (raw: unknown, where: string, field: string): IMonsterAbility => {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw))
@@ -165,6 +182,7 @@ const parseEntry = (raw: unknown, index: number): IMonsterCatalogEntry => {
   }
 
   if (typeof row.name !== 'string' || !row.name.trim()) throw new Error(`${where}: name обязателен.`);
+  const nameCases = parseNameCases(row.nameCases, where);
 
   if (row.summary !== null && typeof row.summary !== 'string') throw new Error(`${where}: summary — строка или null.`);
   if (row.size !== null && typeof row.size !== 'string') throw new Error(`${where}: size — строка или null.`);
@@ -231,6 +249,7 @@ const parseEntry = (raw: unknown, index: number): IMonsterCatalogEntry => {
     key: row.key,
     aliases,
     name: row.name.trim(),
+    nameCases,
     summary: row.summary ? (row.summary as string).trim() : null,
     size: row.size ? (row.size as string).trim() : null,
     creatureType: row.creatureType ? (row.creatureType as string).trim() : null,

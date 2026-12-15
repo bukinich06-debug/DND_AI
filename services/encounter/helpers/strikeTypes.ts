@@ -5,6 +5,7 @@ export interface IStrikeResult {
   isCritical: boolean;
   isNatural20: boolean;
   isNatural1: boolean;
+  isAutocrit: boolean;
   attackRoll: number;
   attackRolls: number[];
   rollMode: TRollMode;

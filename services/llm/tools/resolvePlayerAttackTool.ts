@@ -11,14 +11,9 @@ import { checkEncounterEnd } from '@/services/encounter/checkEncounterEnd';
 import { applyStrikeDamage, loadCombatTarget } from '@/services/encounter/helpers/applyStrikeDamage';
 import { resolveCritical } from '@/services/encounter/helpers/resolveCritical';
 import { rollAttackD20 } from '@/services/encounter/helpers/rollAttackD20';
-import {
-  CombatFlag,
-  combineRollModes,
-  formatDamageTypeNote,
-  hasFlag,
-  resolveStrikeDamageType,
-  UNARMED_DAMAGE_TYPE,
-} from '@/domain/combat';
+import { CombatFlag, combineRollModes, hasFlag, resolveStrikeDamageType, UNARMED_DAMAGE_TYPE } from '@/domain/combat';
+import { formatAttackMessage, type IAttackLogMeta } from '@/domain/encounter';
+import { attackOutcome } from '@/services/encounter/helpers/toAttackLogMeta';
 import type { ILlmTool, IToolContext } from './types';
 
 interface IResolvePlayerAttackArgs {
@@ -394,36 +389,48 @@ export const resolvePlayerAttackTool: ILlmTool = {
       if (ctx.encounterId) {
         await checkEncounterEnd({ encounterId: ctx.encounterId });
 
-        const critText = isCritical ? (isNatural20 ? ' [КРИТ nat20]' : ' [КРИТ автокрит]') : '';
-        const typeNote = formatDamageTypeNote(applied.damageType, applied.damageModifiers);
-        const appliedNote =
-          applied.damageModifiers.length > 0 && applied.damageTotal !== applied.damageRaw
-            ? ` → ${applied.damageTotal}`
-            : '';
+        const effects: string[] = [];
+        if (targetHidden) effects.push('цель скрыта');
+        if (applied.deathSaveFailuresAdded > 0) effects.push(`провалы спасброска +${applied.deathSaveFailuresAdded}`);
+
+        const attackMeta: IAttackLogMeta = {
+          kind: 'attack',
+          attacker: attacker.name,
+          target: targetName,
+          weapon: weaponName,
+          outcome: attackOutcome({
+            hit: true,
+            isNatural1: false,
+            isNatural20,
+            isCritical,
+            isAutocrit: critResult.reason === 'unconscious_melee_autocrit',
+          }),
+          d20: {
+            natural: attackRoll.value,
+            modifier: attackBonus,
+            total: attackTotal,
+            rolls: attackRoll.rolls,
+            rollMode,
+          },
+          targetAc,
+          damage: {
+            total: applied.damageTotal,
+            raw: applied.damageRaw,
+            damageType: applied.damageType ?? 'дробящий',
+            breakdown: { rolls: damageRolls, bonus: parsedDamage.bonus },
+            ...(applied.damageModifiers.length > 0 ? { modifiers: applied.damageModifiers } : {}),
+          },
+          hpBefore: target.hp,
+          hpAfter: applied.newHp,
+          effects: effects.length > 0 ? effects : undefined,
+          targetIsOut: applied.targetIsOut || undefined,
+        };
+
         await encounterLogRepository.create({
           encounterId: ctx.encounterId,
           actorName: attacker.name,
-          message: `атакует ${targetName} (${weaponName}): попадание${critText}! Урон ${applied.damageRaw}${typeNote}${appliedNote}, HP цели ${target.hp} → ${applied.newHp}${applied.targetIsOut ? ' [ВЫБЫЛ]' : ''}`,
-          meta: {
-            attackRoll: attackRoll.value,
-            attackRolls: attackRoll.rolls,
-            rollMode,
-            targetHidden,
-            attackBonus,
-            attackTotal,
-            targetAc,
-            isCritical,
-            isNatural20,
-            isNatural1: false,
-            damageFormula,
-            damageRolls,
-            damageRaw: applied.damageRaw,
-            damageTotal: applied.damageTotal,
-            damageType: applied.damageType,
-            damageModifiers: applied.damageModifiers,
-            targetPreviousHp: target.hp,
-            targetNewHp: applied.newHp,
-          },
+          message: formatAttackMessage(attackMeta),
+          meta: attackMeta,
         });
       }
 
@@ -456,23 +463,33 @@ export const resolvePlayerAttackTool: ILlmTool = {
     }
 
     if (ctx.encounterId) {
-      const missText = isNatural1 ? 'промах [nat1]' : 'промах';
+      const attackMeta: IAttackLogMeta = {
+        kind: 'attack',
+        attacker: attacker.name,
+        target: targetName,
+        weapon: weaponName,
+        outcome: attackOutcome({
+          hit: false,
+          isNatural1,
+          isNatural20: false,
+          isCritical: false,
+        }),
+        d20: {
+          natural: attackRoll.value,
+          modifier: attackBonus,
+          total: attackTotal,
+          rolls: attackRoll.rolls,
+          rollMode,
+        },
+        targetAc,
+        effects: targetHidden ? ['цель скрыта'] : undefined,
+      };
+
       await encounterLogRepository.create({
         encounterId: ctx.encounterId,
         actorName: attacker.name,
-        message: `атакует ${targetName} (${weaponName}): ${missText} (${attackTotal} vs AC ${targetAc})`,
-        meta: {
-          attackRoll: attackRoll.value,
-          attackRolls: attackRoll.rolls,
-          rollMode,
-          targetHidden,
-          attackBonus,
-          attackTotal,
-          targetAc,
-          isCritical: false,
-          isNatural20: false,
-          isNatural1,
-        },
+        message: formatAttackMessage(attackMeta),
+        meta: attackMeta,
       });
     }
 

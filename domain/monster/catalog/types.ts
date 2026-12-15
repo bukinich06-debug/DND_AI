@@ -22,10 +22,22 @@ export interface IMonsterAction {
   multiattack?: IMultiattackPart[];
 }
 
+export type TNameCase = 'nom' | 'gen' | 'dat' | 'acc' | 'ins' | 'pre';
+
+export interface INameCases {
+  nom: string;
+  gen: string;
+  dat: string;
+  acc: string;
+  ins: string;
+  pre: string;
+}
+
 export interface IMonsterCatalogEntry {
   key: string;
   aliases: string[];
   name: string;
+  nameCases: INameCases;
   summary: string | null;
   size: string | null;
   creatureType: string | null;

@@ -1,0 +1,160 @@
+import {
+  formatAttackMessage,
+  formatDeathSaveMessage,
+  formatMonsterTurnMessage,
+  formatMoveMessage,
+  inflectName,
+  type IAttackLogMeta,
+} from '@/domain/encounter';
+import { loadCatalog } from '@/domain/monster';
+import { attackOutcome, toAttackLogMeta } from '@/services/encounter/helpers/toAttackLogMeta';
+import type { IStrikeResult } from '@/services/encounter/helpers/strikeTypes';
+
+const assert = (cond: unknown, message: string) => {
+  if (!cond) throw new Error(message);
+};
+
+const catalog = loadCatalog();
+for (const entry of catalog) {
+  assert(entry.nameCases.nom === entry.name, `${entry.key}: nom`);
+  assert(inflectName(entry.name, 'acc') === entry.nameCases.acc, `${entry.key}: acc`);
+  assert(inflectName(`${entry.name} 2`, 'dat') === `${entry.nameCases.dat} 2`, `${entry.key}: номер`);
+}
+
+assert(inflectName('Испытатель', 'acc') === 'Испытателя', 'эвристика: Испытателя');
+assert(inflectName('Испытатель', 'dat') === 'Испытателю', 'эвристика: Испытателю');
+assert(inflectName('Элара', 'acc') === 'Элару', 'эвристика: Элару');
+assert(inflectName('Элара', 'ins') === 'Эларой', 'эвристика: Эларой');
+
+const wolfCrit: IAttackLogMeta = {
+  kind: 'attack',
+  attacker: 'Волк',
+  target: 'Испытатель',
+  attackName: 'Укус',
+  outcome: 'crit',
+  d20: { natural: 20, modifier: 4, total: 24, rolls: [20], rollMode: 'normal' },
+  targetAc: 14,
+  damage: {
+    total: 17,
+    raw: 17,
+    damageType: 'колющий',
+    breakdown: { rolls: [4, 3, 4, 4], bonus: 2 },
+  },
+  hpBefore: 18,
+  hpAfter: 1,
+  effects: ['Тактика стаи'],
+};
+assert(
+  formatAttackMessage(wolfCrit) === 'Волк кусает Испытателя: критическое попадание, 17 колющего',
+  `волк крит: ${formatAttackMessage(wolfCrit)}`
+);
+
+const playerMiss: IAttackLogMeta = {
+  kind: 'attack',
+  attacker: 'Испытатель',
+  target: 'Хобгоблин',
+  weapon: 'Длинный меч',
+  outcome: 'miss',
+  d20: { natural: 8, modifier: 5, total: 13, rolls: [8], rollMode: 'normal' },
+  targetAc: 18,
+};
+assert(
+  formatAttackMessage(playerMiss) === 'Испытатель бьёт хобгоблина длинным мечом: промах',
+  `игрок промах: ${formatAttackMessage(playerMiss)}`
+);
+
+const nat1: IAttackLogMeta = {
+  kind: 'attack',
+  attacker: 'Испытатель',
+  target: 'Хобгоблин',
+  weapon: 'Длинный меч',
+  outcome: 'nat1',
+  d20: { natural: 1, modifier: 4, total: 5, rolls: [1], rollMode: 'normal' },
+  targetAc: 18,
+};
+const nat1Text = formatAttackMessage(nat1);
+assert(nat1Text === 'Испытатель бьёт хобгоблина длинным мечом: промах', `nat1 текст: ${nat1Text}`);
+assert(!nat1Text.includes('5'), 'nat1: в message нет total');
+assert(nat1.d20.natural === 1 && nat1.d20.total === 5, 'nat1: natural и total раздельно');
+assert(
+  attackOutcome({ hit: false, isNatural1: true, isNatural20: false, isCritical: false }) === 'nat1',
+  'outcome nat1'
+);
+
+const autocrit: IAttackLogMeta = {
+  ...wolfCrit,
+  outcome: 'autocrit',
+  d20: { natural: 12, modifier: 4, total: 16 },
+};
+assert(formatAttackMessage(autocrit).includes('критическое попадание по лежачему'), 'автокрит');
+
+const zeroMove = formatMoveMessage({
+  kind: 'move',
+  actor: 'Испытатель',
+  target: 'Хобгоблин',
+  action: 'approach',
+  movedFeet: 0,
+  positionBefore: 5,
+  positionAfter: 5,
+});
+assert(zeroMove === null, 'движение 0 фт не пишется');
+
+const approach = formatMoveMessage({
+  kind: 'move',
+  actor: 'Испытатель',
+  target: 'Хобгоблин',
+  action: 'approach',
+  movedFeet: 10,
+  positionBefore: 15,
+  positionAfter: 5,
+});
+assert(approach === 'Испытатель подходит к хобгоблину', `подход: ${approach}`);
+
+const death = formatDeathSaveMessage({
+  kind: 'death_save',
+  actor: 'Испытатель',
+  roll: 20,
+  success: true,
+  isNat1: false,
+  isNat20: true,
+  deathSaveSuccess: 0,
+  deathSaveFail: 0,
+  isDead: false,
+  isStable: false,
+  isRevived: true,
+});
+assert(death === 'Испытатель приходит в себя', `спасбросок: ${death}`);
+
+const monsterTurn = formatMonsterTurnMessage('Гррр!', [wolfCrit, { kind: 'out', name: 'Испытатель', reason: 'hp' }]);
+assert(monsterTurn.startsWith('«Гррр!» — '), `ход монстра say: ${monsterTurn}`);
+assert(monsterTurn.includes('Волк кусает Испытателя'), 'ход монстра: атака');
+assert(monsterTurn.includes('Испытатель выбывает из боя'), 'ход монстра: выбывание');
+assert(!monsterTurn.includes('nat20'), 'ход монстра: без nat20');
+assert(!monsterTurn.includes('vs AC'), 'ход монстра: без vs AC');
+
+const strike: IStrikeResult = {
+  hit: false,
+  isCritical: false,
+  isNatural20: false,
+  isNatural1: true,
+  isAutocrit: false,
+  attackRoll: 1,
+  attackRolls: [1],
+  rollMode: 'normal',
+  advantageReasons: [],
+  packTactics: false,
+  revealedFromHide: false,
+  attackBonus: 4,
+  attackTotal: 5,
+  targetAc: 18,
+  attackerName: 'Испытатель',
+  targetName: 'Хобгоблин',
+  attackName: null,
+  weaponName: 'Длинный меч',
+  isOpportunityAttack: false,
+};
+const strikeMeta = toAttackLogMeta(strike);
+assert(strikeMeta.outcome === 'nat1', 'toAttackLogMeta nat1');
+assert(strikeMeta.d20.natural === 1 && strikeMeta.d20.total === 5, 'toAttackLogMeta natural/total');
+
+console.log('ok: combat log');
