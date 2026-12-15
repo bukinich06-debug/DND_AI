@@ -4,7 +4,7 @@ import { encounterRepository, encounterParticipantRepository, encounterLogReposi
 import { playerRepository } from '@/data/player';
 import { npcRepository, npcStatBlockRepository } from '@/data/npc';
 import { monsterInstanceRepository } from '@/data/monster';
-import type { IEncounterLog } from '@/domain/encounter';
+import { parseEncounterOutcome, type IEncounter, type IEncounterLog, type IEncounterResult } from '@/domain/encounter';
 
 interface IGetActiveEncounterInput {
   campaignId: string;
@@ -48,17 +48,21 @@ interface IGetActiveEncounterResult {
     participants: IParticipantInfo[];
     log: IEncounterLog[];
   } | null;
+  encounterResult: IEncounterResult | null;
 }
 
-export const getActiveEncounter = async (input: IGetActiveEncounterInput): Promise<IGetActiveEncounterResult> => {
-  const encounter = await encounterRepository.getActiveByCampaignId(input.campaignId);
+const emptyResult = (): IGetActiveEncounterResult => ({
+  hasActiveEncounter: false,
+  encounter: null,
+  encounterResult: null,
+});
 
-  if (!encounter) {
-    return {
-      hasActiveEncounter: false,
-      encounter: null,
-    };
-  }
+export const getActiveEncounter = async (input: IGetActiveEncounterInput): Promise<IGetActiveEncounterResult> => {
+  const active = await encounterRepository.getActiveByCampaignId(input.campaignId);
+  const encounter: IEncounter | null =
+    active ?? (await encounterRepository.getLatestEndedByCampaignId(input.campaignId));
+
+  if (!encounter) return emptyResult();
 
   const participants = await encounterParticipantRepository.listByEncounterId(encounter.id);
 
@@ -161,18 +165,21 @@ export const getActiveEncounter = async (input: IGetActiveEncounterInput): Promi
     currentParticipant != null && input.playerId != null && currentParticipant.playerId === input.playerId;
 
   const log = await encounterLogRepository.listByEncounterId(encounter.id);
+  const isActive = encounter.status === 'active';
+  const encounterResult = isActive ? null : parseEncounterOutcome(log);
 
   return {
-    hasActiveEncounter: true,
+    hasActiveEncounter: isActive,
     encounter: {
       encounterId: encounter.id,
       round: encounter.round,
       currentTurnIndex: encounter.currentTurnIndex,
       status: encounter.status,
       currentParticipantId: currentParticipant?.id ?? null,
-      isPlayerTurn,
+      isPlayerTurn: isActive && isPlayerTurn,
       participants: participantInfos,
       log,
     },
+    encounterResult,
   };
 };

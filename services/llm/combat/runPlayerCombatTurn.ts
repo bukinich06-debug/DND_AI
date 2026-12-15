@@ -1,10 +1,13 @@
 'use server';
 
-import { buildCombatPrompt } from './buildCombatPrompt';
-import { loadCombatAgentContext } from './loadCombatAgentContext';
-import { runCombatToolLoop, type IToolCallLog } from './runCombatToolLoop';
+import { playerDeclaredMove, type IEncounterResult } from '@/domain/encounter';
+import { restoreCombatTurnSnapshot, takeCombatTurnSnapshot } from '@/data/encounter';
 import { checkEncounterEnd } from '@/services/encounter/checkEncounterEnd';
 import { getActiveEncounter } from '@/services/encounter/getActiveEncounter';
+import { buildCombatPrompt } from './buildCombatPrompt';
+import { analyzeCombatRejection } from './helpers/analyzeCombatRejection';
+import { loadCombatAgentContext } from './loadCombatAgentContext';
+import { runCombatToolLoop, type IToolCallLog } from './runCombatToolLoop';
 
 interface IRunPlayerCombatTurnParams {
   campaignId: string;
@@ -21,18 +24,12 @@ export interface IRunPlayerCombatTurnResult {
   actionRejected: boolean;
   rejectionReason: string | null;
   encounterEnded?: boolean;
-  encounterResult?: {
-    victory: boolean;
-    outcome: 'victory' | 'captured' | 'defeat' | 'fled';
-    defeated: string[];
-    survivors: string[];
-    defeatedMonsters: Array<{ name: string; catalogKey: string }>;
-    capturedBy: string[];
-  };
+  encounterResult?: IEncounterResult;
   encounter?: Awaited<ReturnType<typeof getActiveEncounter>>['encounter'];
 }
 
 const LEAKED_TOOL_SAY_RE = /resolve_|list_combat|move_player|use_player|tool|вызыва/i;
+const TOOL_LIMIT_ERROR = 'Превышен лимит вызовов tools за один ход игрока.';
 
 const sanitizeSay = (say: string): string => (LEAKED_TOOL_SAY_RE.test(say) ? '' : say);
 
@@ -56,93 +53,73 @@ export const runPlayerCombatTurn = async (input: IRunPlayerCombatTurnParams): Pr
   if (!currentParticipant || currentParticipant.isOut || currentParticipant.playerId !== input.playerId)
     throw new Error('NOT_PLAYER_TURN: Сейчас не ход этого игрока.');
 
+  const declaredMove = playerDeclaredMove(input.playerAction);
   const system = buildCombatPrompt(ctx, input.playerAction);
-
-  const reply = await runCombatToolLoop({
-    system,
-    ctx: {
-      campaignId: input.campaignId,
-      playerId: input.playerId,
-      encounterId: input.encounterId,
-    },
+  const snapshot = await takeCombatTurnSnapshot({
+    encounterId: input.encounterId,
+    playerId: input.playerId,
   });
 
-  const analyzeRejection = (): { rejected: boolean; reason: string | null } => {
-    const gameTools = ['resolve_player_attack', 'move_player_in_combat', 'use_player_consumable'];
-    const gameCalls = reply.toolCalls.filter((tc) => gameTools.includes(tc.name));
-
-    if (gameCalls.length === 0) {
-      if (reply.rejection?.rejected) {
-        return { rejected: true, reason: reply.rejection.reason ?? 'Действие отклонено' };
-      }
-      return { rejected: false, reason: null };
-    }
-
-    const hasSuccessfulGameTool = gameCalls.some((tc) => {
-      if (!tc.ok) return false;
-      if (typeof tc.result === 'object' && tc.result !== null && 'errorCode' in tc.result) {
-        return false;
-      }
-      return true;
-    });
-
-    if (hasSuccessfulGameTool) {
-      return { rejected: false, reason: null };
-    }
-
-    if (reply.rejection?.rejected) {
-      return { rejected: true, reason: reply.rejection.reason ?? 'Действие отклонено' };
-    }
-
-    const firstError = gameCalls.find(
-      (tc) => !tc.ok || (typeof tc.result === 'object' && tc.result !== null && 'errorCode' in tc.result)
-    );
-    if (!firstError) return { rejected: false, reason: null };
-
-    let reason = 'Действие не выполнено';
-    if (!firstError.ok && firstError.error) {
-      reason = firstError.error;
-    } else if (
-      typeof firstError.result === 'object' &&
-      firstError.result !== null &&
-      'errorCode' in firstError.result
-    ) {
-      const errorCode = (firstError.result as { errorCode?: string }).errorCode;
-      const errorMessage = (firstError.result as { message?: string }).message;
-      if (errorMessage) {
-        reason = errorMessage;
-      } else if (errorCode === 'ACTION_ALREADY_USED') {
-        reason = 'Основное действие уже использовано в этом ходу';
-      } else if (errorCode === 'BONUS_ACTION_ALREADY_USED') {
-        reason = 'Бонусное действие уже использовано в этом ходу';
-      } else if (errorCode === 'MOVEMENT_EXCEEDED') {
-        reason = 'Движение превышает остаток';
-      } else if (errorCode === 'OUT_OF_REACH') {
-        reason = 'Цель вне досягаемости';
-      } else if (errorCode === 'UNKNOWN_WEAPON') {
-        reason = 'Нет такого оружия';
-      } else if (errorCode === 'WEAPON_NOT_EQUIPPED') {
-        reason = 'Оружие не экипировано';
-      } else if (errorCode === 'ALLIED_TARGET') {
-        reason = 'Нельзя атаковать союзника';
-      } else if (errorCode === 'ITEM_DEPLETED') {
-        reason = 'Предмет закончился';
-      } else if (errorCode === 'UNKNOWN_CONSUMABLE_EFFECT') {
-        reason = 'Неизвестный эффект предмета';
-      } else if (errorCode === 'TARGET_DOWN') {
-        reason = 'Нельзя атаковать цель с 0 HP';
-      }
-    }
-    return { rejected: true, reason };
+  const rollback = async () => {
+    await restoreCombatTurnSnapshot(snapshot);
   };
 
-  const rejection = analyzeRejection();
+  let reply: Awaited<ReturnType<typeof runCombatToolLoop>>;
+  try {
+    reply = await runCombatToolLoop({
+      system,
+      ctx: {
+        campaignId: input.campaignId,
+        playerId: input.playerId,
+        encounterId: input.encounterId,
+        playerAction: input.playerAction,
+        declaredMove,
+      },
+    });
+  } catch (error) {
+    await rollback();
+    const message = error instanceof Error ? error.message : 'Неизвестная ошибка';
+    if (message === TOOL_LIMIT_ERROR) {
+      return {
+        playerName: ctx.player.name,
+        say: '',
+        do: null,
+        toolCalls: [],
+        actionRejected: true,
+        rejectionReason: 'Не удалось разобрать действие. Попробуйте сформулировать иначе.',
+      };
+    }
+    throw error;
+  }
+
+  const rejection = analyzeCombatRejection({
+    toolCalls: reply.toolCalls,
+    llmRejection: reply.rejection,
+    declaredMove,
+  });
   console.log('[combat-loop] analyzeRejection', {
     rejected: rejection.rejected,
     reason: rejection.reason,
   });
-  const say = sanitizeSay(reply.say);
 
+  if (rejection.rejected) {
+    await rollback();
+    const encounterState = await getActiveEncounter({
+      campaignId: input.campaignId,
+      playerId: input.playerId,
+    });
+    return {
+      playerName: ctx.player.name,
+      say: '',
+      do: null,
+      toolCalls: reply.toolCalls,
+      actionRejected: true,
+      rejectionReason: rejection.reason,
+      encounter: encounterState.encounter,
+    };
+  }
+
+  const say = sanitizeSay(reply.say);
   const endCheck = await checkEncounterEnd({ encounterId: input.encounterId });
 
   if (endCheck.ended) {
@@ -156,10 +133,10 @@ export const runPlayerCombatTurn = async (input: IRunPlayerCombatTurnParams): Pr
       say,
       do: reply.do,
       toolCalls: reply.toolCalls,
-      actionRejected: rejection.rejected,
-      rejectionReason: rejection.reason,
+      actionRejected: false,
+      rejectionReason: null,
       encounterEnded: true,
-      encounterResult: endCheck.result ?? undefined,
+      encounterResult: endCheck.result ?? encounterState.encounterResult ?? undefined,
       encounter: encounterState.encounter,
     };
   }
@@ -169,7 +146,7 @@ export const runPlayerCombatTurn = async (input: IRunPlayerCombatTurnParams): Pr
     say,
     do: reply.do,
     toolCalls: reply.toolCalls,
-    actionRejected: rejection.rejected,
-    rejectionReason: rejection.reason,
+    actionRejected: false,
+    rejectionReason: null,
   };
 };

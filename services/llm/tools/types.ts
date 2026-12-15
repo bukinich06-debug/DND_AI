@@ -6,6 +6,8 @@ export interface IToolContext {
   playerHereId?: string;
   encounterId?: string;
   monsterInstanceId?: string;
+  playerAction?: string;
+  declaredMove?: boolean;
   passedCheck?: {
     skill: string;
     knowledgeId: string | null;

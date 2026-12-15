@@ -52,16 +52,16 @@ export const POST = async (req: NextRequest) => {
         meta: { kind: 'player_input' },
         createdAt: startedAt,
       });
-    }
 
-    const say = result.say.trim();
-    if (say) {
-      await encounterLogRepository.create({
-        encounterId: body.encounterId,
-        actorName: 'Мастер боя',
-        message: say,
-        meta: { kind: 'master_say' },
-      });
+      const say = result.say.trim();
+      if (say) {
+        await encounterLogRepository.create({
+          encounterId: body.encounterId,
+          actorName: 'Мастер боя',
+          message: say,
+          meta: { kind: 'master_say' },
+        });
+      }
     }
 
     if (result.encounterEnded) {
@@ -92,6 +92,7 @@ export const POST = async (req: NextRequest) => {
     return NextResponse.json({
       success: true,
       encounterEnded: false,
+      encounterResult: null,
       say: result.say,
       do: result.do,
       toolCalls: result.toolCalls,

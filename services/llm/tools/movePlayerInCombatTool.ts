@@ -41,7 +41,7 @@ const parseArgs = (args: unknown): IMovePlayerInCombatArgs => {
 export const movePlayerInCombatTool: ILlmTool = {
   name: 'move_player_in_combat',
   description:
-    'Перемещает игрока по линии боя. action=approach (приблизиться к цели, остановиться в 5 футах), action=retreat или move_away (отступить от цели или ближайшего врага). feet - желаемое расстояние (по умолчанию вся скорость). КОД определяет направление и останавливает в 5 футах при approach.',
+    'Перемещает игрока по линии боя. Вызывай ТОЛЬКО если игрок явно написал, что подходит, приближается, отходит или отступает. Не вызывай, чтобы «дотянуть» атаку, если в заявке нет движения. action=approach (приблизиться к цели, остановиться в 5 футах), action=retreat или move_away (отступить от цели или ближайшего врага). feet - желаемое расстояние (по умолчанию вся скорость).',
   parameters: {
     type: 'object',
     properties: {
@@ -71,6 +71,13 @@ export const movePlayerInCombatTool: ILlmTool = {
 
     if (!ctx.playerId) throw new Error('playerId отсутствует в контексте.');
     if (parsed.playerId !== ctx.playerId) throw new Error('FORBIDDEN: Нельзя двигать другого игрока.');
+    if (ctx.declaredMove === false) {
+      return {
+        movedFeet: 0,
+        errorCode: 'MOVE_NOT_DECLARED',
+        message: 'Игрок не заявлял движение. Если цель далеко — сначала напишите, что подходите.',
+      };
+    }
 
     const player = await playerRepository.getById(parsed.playerId);
     if (!player) throw new Error('Игрок не найден.');
