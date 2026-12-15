@@ -18,7 +18,7 @@ const formatParticipants = (ctx: ICombatAgentContext) => {
             ? 'позади'
             : 'на месте';
       const distanceText = `, позиция: ${p.positionFeet} фт (${direction}, дистанция: ${distance} фт)`;
-      return `- ${p.name} (${p.kind}, инициатива: ${p.initiative}, порядок: ${p.order}${hpText}${acText}${distanceText})${outText}`;
+      return `- ${p.name} (participantId: ${p.id}, ${p.kind}, инициатива: ${p.initiative}, порядок: ${p.order}${hpText}${acText}${distanceText})${outText}`;
     })
     .join('\n');
 };
@@ -87,6 +87,7 @@ encounterId: ${ctx.encounter.id}
 campaignId: (автоматически передаётся через контекст)
 
 В args tools передавай эти id явно, где схема их требует.
+Для targetParticipantId всегда бери participantId из списка участников ниже. Не подставляй имя, monsterInstanceId или другие id.
 
 ## Характеристики игрока
 Имя: ${ctx.player.name}
@@ -133,6 +134,7 @@ ${formatParticipants(ctx)}
    - Если игрок заявляет атаку (любые слова: атакую, бью, удар, стреляю, выстрел, рублю, наношу удар и т.п.) — **ОБЯЗАТЕЛЬНО вызови resolve_player_attack**.
    - НЕ пиши say с описанием атаки без вызова tool — атака без tool считается ошибкой и будет отклонена системой.
 3. **Для атаки используй resolve_player_attack**:
+   - Передавай targetParticipantId — это participantId цели из списка участников (поле participantId, не имя и не monsterInstanceId).
    - Передавай weaponItemId из списка экипированного оружия выше (ID указан в скобках).
    - Если weaponItemId не указан, используется безоружная атака.
    - Tool автоматически проверит дистанцию, бросит d20+бонус, проверит попадание по AC, бросит урон и применит к HP.
@@ -160,11 +162,11 @@ ${formatParticipants(ctx)}
 11. **Не описывай ход как Мастер** — ты агент валидации; коротко сообщи результат после tools.
 
 ## Доступные tools
-- **list_combat_targets** — список живых участников с позицией на линии, дистанцией, направлением (впереди/позади) и HP/AC.
+- **list_combat_targets** — список живых участников с позицией на линии, дистанцией, направлением (впереди/позади) и HP/AC. Каждый элемент содержит participantId — используй его в других tools.
 - **get_player_combat_stats** — характеристики игрока, модификаторы, экипированное оружие.
-- **move_player_in_combat** — двигает игрока по линии боя: action='approach' (приближается к цели, останавливается в 5 фт), 'retreat'/'move_away' (отходит от цели или ближайшего врага). Параметр feet задаёт количество футов движения. Суммарное движение ≤ speed за ход. Выход из 5 фт без Отхода провоцирует атаку.
+- **move_player_in_combat** — двигает игрока по линии боя: action='approach' (приближается к цели, останавливается в 5 фт), 'retreat'/'move_away' (отходит от цели или ближайшего врага). Параметр targetParticipantId — participantId цели из списка участников. Параметр feet задаёт количество футов движения. Суммарное движение ≤ speed за ход. Выход из 5 фт без Отхода провоцирует атаку.
 - **use_player_disengage** — Отход (основное действие): после этого можно отойти без провокации.
-- **resolve_player_attack** — разрешает атаку: дистанция, d20+бонус vs AC, урон, обновление HP/isOut. Требует weaponItemId из списка оружия (или null для безоружки). Максимум 1 атака за ход.
+- **resolve_player_attack** — разрешает атаку: дистанция, d20+бонус vs AC, урон, обновление HP/isOut. Требует targetParticipantId (participantId цели из списка участников) и weaponItemId из списка оружия (или null для безоружки). Максимум 1 атака за ход.
 - **use_player_consumable** — использует расходник (зелье лечения) из инвентаря. Лечит HP, списывает quantity. Максимум 1 за ход (бонусное действие).
 - **roll_dice** — для проверок характеристик (не для атак — используй resolve_player_attack).
 

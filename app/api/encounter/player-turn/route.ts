@@ -54,12 +54,28 @@ export const POST = async (req: NextRequest) => {
       });
     }
 
+    const say = result.say.trim();
+    if (say) {
+      await encounterLogRepository.create({
+        encounterId: body.encounterId,
+        actorName: 'Мастер боя',
+        message: say,
+        meta: { kind: 'master_say' },
+      });
+    }
+
     if (result.encounterEnded) {
+      let encounter = result.encounter;
+      if (encounter) {
+        const log = await encounterLogRepository.listByEncounterId(body.encounterId);
+        encounter = { ...encounter, log };
+      }
+
       return NextResponse.json({
         success: true,
         encounterEnded: true,
         encounterResult: result.encounterResult,
-        encounter: result.encounter,
+        encounter,
         say: result.say,
         do: result.do,
         toolCalls: result.toolCalls,
@@ -84,6 +100,11 @@ export const POST = async (req: NextRequest) => {
       rejectionReason: result.rejectionReason,
     });
   } catch (e) {
+    console.error(
+      `[player-turn] ошибка encounterId=${body?.encounterId ?? '(нет)'} playerAction=${body?.playerAction ?? '(нет)'}`,
+      e instanceof Error ? e.stack : e
+    );
+
     const message = e instanceof Error ? e.message : 'Неизвестная ошибка';
 
     if (message.startsWith('NOT_PLAYER_TURN:')) {
