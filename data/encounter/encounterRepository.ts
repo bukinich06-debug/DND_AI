@@ -44,6 +44,15 @@ export const encounterRepository: IEncounterRepository = {
     return mapEncounter(row);
   },
 
+  getLatestEndedByCampaignId: async (campaignId) => {
+    const row = await db.encounter.findFirst({
+      where: { campaignId, status: 'ended' },
+      orderBy: { id: 'desc' },
+    });
+    if (!row) return null;
+    return mapEncounter(row);
+  },
+
   listByCampaignId: async (campaignId) => {
     const rows = await db.encounter.findMany({
       where: { campaignId },

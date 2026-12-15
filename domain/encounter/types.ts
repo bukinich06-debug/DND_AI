@@ -7,6 +7,17 @@ export interface IEncounter {
   locationId: string | null;
 }
 
+export type TEncounterOutcome = 'victory' | 'captured' | 'defeat' | 'fled';
+
+export interface IEncounterResult {
+  victory: boolean;
+  outcome: TEncounterOutcome;
+  defeated: string[];
+  survivors: string[];
+  defeatedMonsters: Array<{ name: string; catalogKey: string }>;
+  capturedBy: string[];
+}
+
 export type ICreateEncounter = Omit<IEncounter, 'id' | 'round' | 'currentTurnIndex' | 'status'> & {
   status?: 'active' | 'ended';
   round?: number;
@@ -19,6 +30,7 @@ export interface IEncounterRepository {
   create: (input: ICreateEncounter) => Promise<IEncounter>;
   getById: (id: string) => Promise<IEncounter | null>;
   getActiveByCampaignId: (campaignId: string) => Promise<IEncounter | null>;
+  getLatestEndedByCampaignId: (campaignId: string) => Promise<IEncounter | null>;
   listByCampaignId: (campaignId: string) => Promise<IEncounter[]>;
   update: (id: string, input: IUpdateEncounter) => Promise<IEncounter>;
   updateConditional: (

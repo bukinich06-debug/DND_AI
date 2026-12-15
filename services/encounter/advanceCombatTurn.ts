@@ -12,6 +12,7 @@ import { checkEncounterEnd } from './checkEncounterEnd';
 import { makeDeathSave } from '@/services/player/deathSaves/makeDeathSave';
 import { formatStrikeMessage } from '@/services/encounter/helpers/formatStrikeMessage';
 import type { IStrikeResult } from '@/services/encounter/helpers/strikeTypes';
+import type { IEncounterResult } from '@/domain/encounter';
 
 interface IAdvanceCombatTurnInput {
   campaignId: string;
@@ -67,14 +68,7 @@ export interface IAdvanceCombatTurnResult {
   encounter: Awaited<ReturnType<typeof getActiveEncounter>>['encounter'];
   newLogEntries: ILogEntry[];
   encounterEnded?: boolean;
-  encounterResult?: {
-    victory: boolean;
-    outcome: 'victory' | 'captured' | 'defeat' | 'fled';
-    defeated: string[];
-    survivors: string[];
-    defeatedMonsters: Array<{ name: string; catalogKey: string }>;
-    capturedBy: string[];
-  };
+  encounterResult?: IEncounterResult;
 }
 
 export const advanceCombatTurn = async (input: IAdvanceCombatTurnInput): Promise<IAdvanceCombatTurnResult> => {
@@ -514,6 +508,6 @@ export const advanceCombatTurn = async (input: IAdvanceCombatTurnInput): Promise
     encounter: updatedEncounter.encounter,
     newLogEntries,
     encounterEnded: endCheck.ended,
-    encounterResult: endCheck.result ?? undefined,
+    encounterResult: endCheck.result ?? updatedEncounter.encounterResult ?? undefined,
   };
 };

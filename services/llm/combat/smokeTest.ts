@@ -3,9 +3,11 @@
  * Проверяет, что основные экспорты доступны и типы корректны
  */
 
+import { playerDeclaredMove } from '@/domain/encounter';
 import type { IRunPlayerCombatTurnResult } from './runPlayerCombatTurn';
 import { runPlayerCombatTurn } from './runPlayerCombatTurn';
 import { combatTools, combatToolByName } from './combatTools';
+import { analyzeCombatRejection } from './helpers/analyzeCombatRejection';
 
 // Проверка экспортов
 const _checkExports = () => {
@@ -39,8 +41,29 @@ const checkTools = () => {
   console.log('Tools:', Array.from(combatToolByName.keys()).join(', '));
 };
 
+const checkRejectionHelpers = () => {
+  if (playerDeclaredMove('Атакую волка')) throw new Error('атака не должна считаться движением');
+  if (!playerDeclaredMove('Подхожу и бью')) throw new Error('подхожу должно считаться движением');
+
+  const rejection = analyzeCombatRejection({
+    toolCalls: [
+      {
+        name: 'resolve_player_attack',
+        args: {},
+        ok: true,
+        result: { errorCode: 'OUT_OF_REACH', message: 'Нельзя ударить волка: до него 20 фт.' },
+      },
+    ],
+    declaredMove: false,
+  });
+  if (!rejection.rejected) throw new Error('OUT_OF_REACH должен отклонять ход');
+
+  console.log('✅ Хелперы отказа хода работают');
+};
+
 if (require.main === module) {
   checkTools();
+  checkRejectionHelpers();
 }
 
-export { checkTools };
+export { checkTools, checkRejectionHelpers };

@@ -29,8 +29,9 @@ export const POST = async (req: Request) => {
       return ok({
         success: true,
         encounterEnded: true,
-        encounterResult: result.encounterResult,
+        encounterResult: result.encounterResult ?? null,
         encounter: result.encounter,
+        newLogEntries: result.newLogEntries,
       });
     }
 

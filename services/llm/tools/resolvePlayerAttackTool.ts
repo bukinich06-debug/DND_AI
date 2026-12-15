@@ -197,7 +197,7 @@ export const resolvePlayerAttackTool: ILlmTool = {
         return {
           hit: false,
           errorCode: 'UNKNOWN_WEAPON',
-          message: 'Оружие не найдено в базе данных.',
+          message: 'У вас нет такого оружия.',
         };
       }
 
@@ -205,7 +205,7 @@ export const resolvePlayerAttackTool: ILlmTool = {
         return {
           hit: false,
           errorCode: 'UNKNOWN_WEAPON',
-          message: 'Оружие не принадлежит этому игроку.',
+          message: 'У вас нет такого оружия.',
         };
       }
 
@@ -274,13 +274,15 @@ export const resolvePlayerAttackTool: ILlmTool = {
       if (monster) targetName = monster.name;
     }
 
+    const weaponNote = parsed.weaponItemId && weaponName !== 'Безоружная атака' ? ` (${weaponName})` : '';
+
     if (!isRangedAttack && distance > 5) {
       return {
         hit: false,
         errorCode: 'OUT_OF_REACH',
         targetName,
         distance,
-        message: `${targetName} находится слишком далеко для рукопашной атаки (${distance} футов, требуется ≤5 футов)`,
+        message: `Нельзя ударить ${targetName}${weaponNote}: до него ${distance} фт.`,
       };
     }
 
@@ -290,7 +292,7 @@ export const resolvePlayerAttackTool: ILlmTool = {
         errorCode: 'OUT_OF_REACH',
         targetName,
         distance,
-        message: `${targetName} находится слишком далеко для дальнобойной атаки (${distance} футов, нормальная дистанция ${normalRange} футов)`,
+        message: `Нельзя атаковать ${targetName}${weaponNote}: до него ${distance} фт (дальность ${normalRange} фт).`,
       };
     }
 

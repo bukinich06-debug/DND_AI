@@ -3,21 +3,13 @@
 import { encounterRepository, encounterParticipantRepository, encounterLogRepository } from '@/data/encounter';
 import { playerRepository } from '@/data/player';
 import { monsterInstanceRepository } from '@/data/monster';
+import { parseEncounterOutcome, type IEncounterResult } from '@/domain/encounter';
 import { getCatalogMonsterByKey } from '@/domain/monster';
 import { stabilizePlayer } from '@/services/player/deathSaves/stabilizePlayer';
 import { db } from '@/data/shared';
 
 interface ICheckEncounterEndInput {
   encounterId: string;
-}
-
-interface IEncounterResult {
-  victory: boolean;
-  outcome: 'victory' | 'captured' | 'defeat' | 'fled';
-  defeated: string[];
-  survivors: string[];
-  defeatedMonsters: Array<{ name: string; catalogKey: string }>;
-  capturedBy: string[];
 }
 
 interface ICheckEncounterEndResult {
@@ -28,8 +20,11 @@ interface ICheckEncounterEndResult {
 export const checkEncounterEnd = async (input: ICheckEncounterEndInput): Promise<ICheckEncounterEndResult> => {
   const encounter = await encounterRepository.getById(input.encounterId);
 
-  if (!encounter || encounter.status !== 'active') {
-    return { ended: false, result: null };
+  if (!encounter) return { ended: false, result: null };
+
+  if (encounter.status !== 'active') {
+    const logs = await encounterLogRepository.listByEncounterId(input.encounterId);
+    return { ended: true, result: parseEncounterOutcome(logs) };
   }
 
   const participants = await encounterParticipantRepository.listByEncounterId(input.encounterId);

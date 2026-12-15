@@ -10,4 +10,8 @@ export type {
   IEncounterLog,
   ICreateEncounterLog,
   IEncounterLogRepository,
+  IEncounterResult,
+  TEncounterOutcome,
 } from './types';
+export { playerDeclaredMove } from './helpers/playerDeclaredMove';
+export { parseEncounterOutcome } from './helpers/parseEncounterOutcome';
