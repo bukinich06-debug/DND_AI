@@ -77,9 +77,8 @@ export const formatAttackMessage = (event: IAttackLogMeta): string => capSentenc
 export const formatMoveMessage = (event: IMoveLogMeta): string | null => {
   if (event.interruptedByOpportunity) {
     const actor = formatName(event.actor, 'nom', 'start');
-    const oa = (event.opportunityAttacks ?? []).map((strike) => attackClause(strike, 'start')).join('. ');
     const base = event.action === 'approach' ? `${actor} не успевает подойти` : `${actor} не успевает отойти`;
-    return capSentence(oa ? `${base}. ${oa}` : base);
+    return capSentence(base);
   }
 
   if (event.fled) return capSentence(`${formatName(event.actor, 'nom', 'start')} сбегает из боя`);

@@ -79,7 +79,7 @@ const parseArgs = (args: unknown): IMovePlayerInCombatArgs => {
 export const movePlayerInCombatTool: ILlmTool = {
   name: 'move_player_in_combat',
   description:
-    'Перемещает игрока по линии боя. Вызывай ТОЛЬКО если игрок явно написал, что подходит, приближается, отходит или отступает. Не вызывай, чтобы «дотянуть» атаку, если в заявке нет движения. action=approach (приблизиться к цели, остановиться в 5 футах), action=retreat или move_away (отступить от цели или ближайшего врага). feet - желаемое расстояние (по умолчанию вся скорость).',
+    'Перемещает игрока по линии боя. Вызывай ТОЛЬКО если игрок явно написал, что подходит, приближается, отходит, отступает, отбегает или убегает. Не вызывай, чтобы «дотянуть» атаку, если в заявке нет движения. action=approach (приблизиться к цели, остановиться в 5 футах), action=retreat или move_away (отступить от цели или ближайшего врага). Отход (Disengage) для retreat не нужен: движение можно вызвать даже после атаки в этот ход, враги в 5 фт сами нанесут провокационную атаку. feet - желаемое расстояние (если больше остатка — движение на остаток; по умолчанию остаток).',
   parameters: {
     type: 'object',
     properties: {
@@ -98,7 +98,7 @@ export const movePlayerInCombatTool: ILlmTool = {
       },
       feet: {
         type: 'number',
-        description: 'Желаемое расстояние движения (по умолчанию = вся доступная скорость)',
+        description: 'Желаемое расстояние. Если больше остатка — движение на остаток. По умолчанию = остаток движения',
       },
     },
     required: ['playerId', 'action'],
@@ -110,10 +110,13 @@ export const movePlayerInCombatTool: ILlmTool = {
     if (!ctx.playerId) throw new Error('playerId отсутствует в контексте.');
     if (parsed.playerId !== ctx.playerId) throw new Error('FORBIDDEN: Нельзя двигать другого игрока.');
     if (ctx.declaredMove === false) {
+      const wantRetreat = parsed.action === 'retreat' || parsed.action === 'move_away';
       return {
         movedFeet: 0,
         errorCode: 'MOVE_NOT_DECLARED',
-        message: 'Игрок не заявлял движение. Если цель далеко — сначала напишите, что подходите.',
+        message: wantRetreat
+          ? 'Игрок не заявлял движение. Если хотите отойти — сначала напишите, что отходите.'
+          : 'Игрок не заявлял движение. Если цель далеко — сначала напишите, что подходите.',
       };
     }
 
@@ -155,7 +158,21 @@ export const movePlayerInCombatTool: ILlmTool = {
 
     const speed = player.speed;
     const positionBefore = playerParticipant.positionFeet;
-    const requestedFeet = parsed.feet ?? speed;
+    const leftover = Math.max(0, speed - playerParticipant.movementUsedFeet);
+    const requestedFeet = parsed.feet ?? leftover;
+
+    if (leftover <= 0) {
+      return {
+        movedFeet: 0,
+        positionBefore,
+        positionAfter: positionBefore,
+        speed,
+        playerName: player.name,
+        errorCode: 'MOVEMENT_EXCEEDED',
+        movementLeft: 0,
+        message: `Превышен лимит движения (осталось 0 фт из ${speed} фт)`,
+      };
+    }
 
     let targetPosition: number;
     let targetName = 'неизвестная цель';
@@ -176,7 +193,7 @@ export const movePlayerInCombatTool: ILlmTool = {
 
       const distance = Math.abs(targetPosition - positionBefore);
       const maxMoveToStop = Math.max(0, distance - 5);
-      const actualMove = Math.min(requestedFeet, maxMoveToStop);
+      const actualMove = Math.min(requestedFeet, maxMoveToStop, leftover);
 
       const direction = targetPosition === positionBefore ? 0 : targetPosition > positionBefore ? 1 : -1;
       const positionAfter = positionBefore + direction * actualMove;
@@ -299,7 +316,7 @@ export const movePlayerInCombatTool: ILlmTool = {
       } else {
         direction = targetPosition > positionBefore ? -1 : 1;
       }
-      const actualMove = Math.min(requestedFeet, speed);
+      const actualMove = Math.min(requestedFeet, leftover);
       const positionAfter = positionBefore + direction * actualMove;
 
       const opportunityAttacks =
