@@ -53,13 +53,15 @@ export const POST = async (req: NextRequest) => {
         createdAt: startedAt,
       });
 
-      const say = result.say.trim();
-      if (say) {
+      const masterText = (result.narration ?? result.say).trim();
+      if (masterText) {
         await encounterLogRepository.create({
           encounterId: body.encounterId,
           actorName: 'Мастер боя',
-          message: say,
+          message: masterText,
           meta: { kind: 'master_say' },
+          // После заявки игрока и до строк атаки/движения, которые tools уже записали.
+          createdAt: new Date(startedAt.getTime() + 1),
         });
       }
     }
@@ -76,7 +78,7 @@ export const POST = async (req: NextRequest) => {
         encounterEnded: true,
         encounterResult: result.encounterResult,
         encounter,
-        say: result.say,
+        say: result.narration ?? result.say,
         do: result.do,
         toolCalls: result.toolCalls,
         actionRejected: result.actionRejected,
@@ -93,7 +95,7 @@ export const POST = async (req: NextRequest) => {
       success: true,
       encounterEnded: false,
       encounterResult: null,
-      say: result.say,
+      say: result.narration ?? result.say,
       do: result.do,
       toolCalls: result.toolCalls,
       encounter: encounterState.encounter,

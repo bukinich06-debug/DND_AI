@@ -5,6 +5,9 @@ import { restoreCombatTurnSnapshot, takeCombatTurnSnapshot } from '@/data/encoun
 import { advanceCombatTurn } from '@/services/encounter/advanceCombatTurn';
 import { checkEncounterEnd } from '@/services/encounter/checkEncounterEnd';
 import { getActiveEncounter } from '@/services/encounter/getActiveEncounter';
+import { factsFromPlayerToolCalls, shouldNarrateFacts } from '@/services/llm/combat/narrate/collectNarrationFacts';
+import { loadRecentMasterLines } from '@/services/llm/combat/narrate/loadRecentMasterLines';
+import { narrateCombat } from '@/services/llm/combat/narrate/narrateCombat';
 import { buildCombatPrompt } from './buildCombatPrompt';
 import { analyzeCombatRejection } from './helpers/analyzeCombatRejection';
 import { loadCombatAgentContext } from './loadCombatAgentContext';
@@ -21,6 +24,7 @@ export interface IRunPlayerCombatTurnResult {
   playerName: string;
   say: string;
   do: string | null;
+  narration: string | null;
   toolCalls: IToolCallLog[];
   actionRejected: boolean;
   rejectionReason: string | null;
@@ -64,6 +68,7 @@ export const runPlayerCombatTurn = async (input: IRunPlayerCombatTurnParams): Pr
       playerName: ctx.player.name,
       say: '',
       do: null,
+      narration: null,
       toolCalls: [],
       actionRejected: false,
       rejectionReason: null,
@@ -104,6 +109,7 @@ export const runPlayerCombatTurn = async (input: IRunPlayerCombatTurnParams): Pr
         playerName: ctx.player.name,
         say: '',
         do: null,
+        narration: null,
         toolCalls: [],
         actionRejected: true,
         rejectionReason: 'Не удалось разобрать действие. Попробуйте сформулировать иначе.',
@@ -132,6 +138,7 @@ export const runPlayerCombatTurn = async (input: IRunPlayerCombatTurnParams): Pr
       playerName: ctx.player.name,
       say: '',
       do: null,
+      narration: null,
       toolCalls: reply.toolCalls,
       actionRejected: true,
       rejectionReason: rejection.reason,
@@ -139,7 +146,17 @@ export const runPlayerCombatTurn = async (input: IRunPlayerCombatTurnParams): Pr
     };
   }
 
-  const say = sanitizeSay(reply.say);
+  const facts = factsFromPlayerToolCalls(reply.toolCalls, ctx.player.name);
+  const needsNarration = shouldNarrateFacts(facts);
+  let narration: string | null = null;
+  if (needsNarration) {
+    const recentLines = await loadRecentMasterLines(input.encounterId);
+    narration = await narrateCombat({ facts, recentLines });
+  }
+
+  // При атаках/провокациях агент боя не дублирует исход; при сбое рассказчика остаётся только краткий лог.
+  const agentSay = sanitizeSay(reply.say);
+  const say = needsNarration ? '' : agentSay;
   const endCheck = await checkEncounterEnd({ encounterId: input.encounterId });
 
   if (endCheck.ended) {
@@ -152,6 +169,7 @@ export const runPlayerCombatTurn = async (input: IRunPlayerCombatTurnParams): Pr
       playerName: ctx.player.name,
       say,
       do: reply.do,
+      narration,
       toolCalls: reply.toolCalls,
       actionRejected: false,
       rejectionReason: null,
@@ -165,6 +183,7 @@ export const runPlayerCombatTurn = async (input: IRunPlayerCombatTurnParams): Pr
     playerName: ctx.player.name,
     say,
     do: reply.do,
+    narration,
     toolCalls: reply.toolCalls,
     actionRejected: false,
     rejectionReason: null,
