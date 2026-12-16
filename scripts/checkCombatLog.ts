@@ -146,10 +146,34 @@ const retreatOa = formatMoveMessage({
   positionAfter: 10,
   opportunityAttacks: [goblinOa],
 });
-assert(retreatOa?.startsWith('Испытатель отступает'), `отход с провокацией: ${retreatOa}`);
-assert(retreatOa?.includes('провокационная атака'), 'провокация в журнале отхода');
-assert(retreatOa?.includes('Гоблин'), 'атакующий в журнале отхода');
-assert(!retreatOa?.includes('25'), 'в журнале нет лишних футов');
+assert(retreatOa === 'Испытатель отступает', `отход с провокацией в meta: ${retreatOa}`);
+assert(!retreatOa?.includes('провокационная'), 'провокация не дублируется в тексте отхода');
+
+const approachOa = formatMoveMessage({
+  kind: 'move',
+  actor: 'Испытатель',
+  target: 'Волк',
+  action: 'approach',
+  movedFeet: 10,
+  positionBefore: 20,
+  positionAfter: 10,
+  opportunityAttacks: [goblinOa],
+});
+assert(approachOa === 'Испытатель подходит к волку', `подход с провокацией в meta: ${approachOa}`);
+assert(!approachOa?.includes('провокационная'), 'провокация не дублируется в тексте подхода');
+
+const interrupted = formatMoveMessage({
+  kind: 'move',
+  actor: 'Испытатель',
+  action: 'retreat',
+  movedFeet: 0,
+  positionBefore: 5,
+  positionAfter: 5,
+  interruptedByOpportunity: true,
+  opportunityAttacks: [goblinOa],
+});
+assert(interrupted === 'Испытатель не успевает отойти', `прерванный отход: ${interrupted}`);
+assert(!interrupted?.includes('провокационная'), 'провокация не дублируется в тексте прерванного отхода');
 
 const death = formatDeathSaveMessage({
   kind: 'death_save',

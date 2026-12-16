@@ -75,13 +75,10 @@ const attackClause = (event: IAttackLogMeta, actorPlace: 'start' | 'mid', opts?:
 export const formatAttackMessage = (event: IAttackLogMeta): string => capSentence(attackClause(event, 'start'));
 
 export const formatMoveMessage = (event: IMoveLogMeta): string | null => {
-  const oaText = (event.opportunityAttacks ?? []).map((strike) => attackClause(strike, 'start')).join('. ');
-  const withOa = (base: string) => capSentence(oaText ? `${base}. ${oaText}` : base);
-
   if (event.interruptedByOpportunity) {
     const actor = formatName(event.actor, 'nom', 'start');
     const base = event.action === 'approach' ? `${actor} не успевает подойти` : `${actor} не успевает отойти`;
-    return withOa(base);
+    return capSentence(base);
   }
 
   if (event.fled) return capSentence(`${formatName(event.actor, 'nom', 'start')} сбегает из боя`);
@@ -90,8 +87,8 @@ export const formatMoveMessage = (event: IMoveLogMeta): string | null => {
 
   const actor = formatName(event.actor, 'nom', 'start');
   if (event.action === 'approach' && event.target)
-    return withOa(`${actor} подходит к ${formatName(event.target, 'dat', 'mid')}`);
-  return withOa(`${actor} отступает`);
+    return capSentence(`${actor} подходит к ${formatName(event.target, 'dat', 'mid')}`);
+  return capSentence(`${actor} отступает`);
 };
 
 export const formatDeathSaveMessage = (event: IDeathSaveLogMeta): string => {
