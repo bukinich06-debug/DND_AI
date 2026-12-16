@@ -6,6 +6,14 @@ import { npcRepository } from '@/data/npc';
 import { playerRepository } from '@/data/player';
 import { runMonsterCombatTurn } from '@/services/llm/monster/runMonsterCombatTurn';
 import { looksLikeAttack } from '@/services/llm/monster/parseMonsterReply';
+import {
+  deathSaveToFact,
+  factsFromMonsterEvents,
+  resolveHeroCombatState,
+} from '@/services/llm/combat/narrate/collectNarrationFacts';
+import { loadRecentMasterLines } from '@/services/llm/combat/narrate/loadRecentMasterLines';
+import { narrateCombat } from '@/services/llm/combat/narrate/narrateCombat';
+import type { THeroCombatState } from '@/services/llm/combat/narrate/types';
 import { getActiveEncounter } from './getActiveEncounter';
 import { resetActionEconomy } from './actionEconomy';
 import { checkEncounterEnd } from './checkEncounterEnd';
@@ -37,6 +45,69 @@ interface ILogEntry {
   message: string;
   meta?: unknown;
 }
+
+const appendMasterNarration = async (input: {
+  encounterId: string;
+  events: TMonsterTurnEvent[];
+  heroName?: string;
+  heroState?: THeroCombatState;
+  logEntries: ILogEntry[];
+}) => {
+  const facts = factsFromMonsterEvents(input.events, {
+    heroName: input.heroName,
+    heroState: input.heroState,
+  });
+  const recentLines = await loadRecentMasterLines(input.encounterId);
+  const narration = await narrateCombat({
+    facts,
+    recentLines,
+    includeMoves: true,
+    scene: { heroName: input.heroName, heroState: input.heroState },
+  });
+  if (!narration) return;
+
+  const masterEntry: ILogEntry = {
+    actorName: 'Мастер боя',
+    message: narration,
+    meta: { kind: 'master_say' },
+  };
+  await encounterLogRepository.create({
+    encounterId: input.encounterId,
+    ...masterEntry,
+  });
+  input.logEntries.push(masterEntry);
+};
+
+const appendDeathSaveNarration = async (input: {
+  encounterId: string;
+  deathMeta: IDeathSaveLogMeta;
+  logEntries: ILogEntry[];
+}) => {
+  if (!input.deathMeta.isDead && !input.deathMeta.isRevived) return;
+
+  const facts = [deathSaveToFact(input.deathMeta)];
+  const recentLines = await loadRecentMasterLines(input.encounterId);
+  const narration = await narrateCombat({
+    facts,
+    recentLines,
+    scene: {
+      heroName: input.deathMeta.actor,
+      heroState: input.deathMeta.isDead ? 'dead' : input.deathMeta.isRevived ? 'conscious' : 'unconscious',
+    },
+  });
+  if (!narration) return;
+
+  const masterEntry: ILogEntry = {
+    actorName: 'Мастер боя',
+    message: narration,
+    meta: { kind: 'master_say' },
+  };
+  await encounterLogRepository.create({
+    encounterId: input.encounterId,
+    ...masterEntry,
+  });
+  input.logEntries.push(masterEntry);
+};
 
 const formatMonsterErrorNote = (result: unknown, fallback?: string): string => {
   if (typeof result === 'object' && result !== null) {
@@ -168,6 +239,12 @@ export const advanceCombatTurn = async (input: IAdvanceCombatTurnInput): Promise
         isRevived: deathSaveResult.isRevived,
       };
 
+      await appendDeathSaveNarration({
+        encounterId: encounter.id,
+        deathMeta,
+        logEntries: newLogEntries,
+      });
+
       const logEntry = {
         actorName: player.name,
         message: formatDeathSaveMessage(deathMeta),
@@ -244,6 +321,15 @@ export const advanceCombatTurn = async (input: IAdvanceCombatTurnInput): Promise
           });
           const message = formatMonsterTurnMessage(undefined, stub.events);
           if (stub.events.length > 0) {
+            await appendMasterNarration({
+              encounterId: encounter.id,
+              events: stub.events,
+              heroName: hero?.name,
+              heroState: hero
+                ? resolveHeroCombatState({ hpCurrent: hero.hpCurrent, dead: hero.dead })
+                : undefined,
+              logEntries: newLogEntries,
+            });
             const combinedEntry = {
               actorName,
               message,
@@ -287,6 +373,15 @@ export const advanceCombatTurn = async (input: IAdvanceCombatTurnInput): Promise
           const message = formatMonsterTurnMessage(sayForLog, events);
 
           if (events.length > 0) {
+            await appendMasterNarration({
+              encounterId: encounter.id,
+              events,
+              heroName: hero?.name,
+              heroState: hero
+                ? resolveHeroCombatState({ hpCurrent: hero.hpCurrent, dead: hero.dead })
+                : undefined,
+              logEntries: newLogEntries,
+            });
             const combinedEntry = {
               actorName,
               message,
