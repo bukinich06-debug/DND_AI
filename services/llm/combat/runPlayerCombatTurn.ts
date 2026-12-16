@@ -5,7 +5,11 @@ import { restoreCombatTurnSnapshot, takeCombatTurnSnapshot } from '@/data/encoun
 import { advanceCombatTurn } from '@/services/encounter/advanceCombatTurn';
 import { checkEncounterEnd } from '@/services/encounter/checkEncounterEnd';
 import { getActiveEncounter } from '@/services/encounter/getActiveEncounter';
-import { factsFromPlayerToolCalls, shouldNarrateFacts } from '@/services/llm/combat/narrate/collectNarrationFacts';
+import {
+  factsFromPlayerToolCalls,
+  resolveHeroCombatState,
+  shouldNarrateFacts,
+} from '@/services/llm/combat/narrate/collectNarrationFacts';
 import { loadRecentMasterLines } from '@/services/llm/combat/narrate/loadRecentMasterLines';
 import { narrateCombat } from '@/services/llm/combat/narrate/narrateCombat';
 import { buildCombatPrompt } from './buildCombatPrompt';
@@ -151,7 +155,23 @@ export const runPlayerCombatTurn = async (input: IRunPlayerCombatTurnParams): Pr
   let narration: string | null = null;
   if (needsNarration) {
     const recentLines = await loadRecentMasterLines(input.encounterId);
-    narration = await narrateCombat({ facts, recentLines });
+    const heroDownFact = facts.find(
+      (fact) =>
+        fact.kind === 'attack' &&
+        fact.target === ctx.player.name &&
+        (fact.targetFate === 'unconscious' || fact.targetFate === 'dead')
+    );
+    const heroState =
+      heroDownFact && heroDownFact.kind === 'attack'
+        ? heroDownFact.targetFate === 'dead'
+          ? 'dead'
+          : 'unconscious'
+        : resolveHeroCombatState({ hpCurrent: ctx.player.hpCurrent, dead: false });
+    narration = await narrateCombat({
+      facts,
+      recentLines,
+      scene: { heroName: ctx.player.name, heroState },
+    });
   }
 
   // При атаках/провокациях агент боя не дублирует исход; при сбое рассказчика остаётся только краткий лог.

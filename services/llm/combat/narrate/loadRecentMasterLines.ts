@@ -1,6 +1,6 @@
 import { encounterLogRepository } from '@/data/encounter';
 
-const MAX_LINES = 5;
+const MAX_LINES = 8;
 
 export const loadRecentMasterLines = async (encounterId: string): Promise<string[]> => {
   const logs = await encounterLogRepository.listByEncounterId(encounterId);

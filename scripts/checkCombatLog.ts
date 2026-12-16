@@ -367,4 +367,29 @@ assert(collected[0]?.kind === 'attack' && collected[1]?.kind === 'attack', 'coll
 assert(collected[2]?.kind === 'out' && collected[2].reason === 'hp', 'collect: out после группы');
 assert(collected.filter((e) => e.kind === 'out').length === 1, 'collect: один out на цель');
 
+const attackThenRetreat = collectMonsterTurnEvents('Хобгоблин', [
+  {
+    name: 'resolve_monster_attack',
+    args: {},
+    ok: true,
+    result: { strikes: [baseStrike] },
+  },
+  {
+    name: 'move_in_combat',
+    args: { action: 'retreat' },
+    ok: true,
+    result: {
+      movedFeet: 10,
+      positionBefore: 5,
+      positionAfter: 15,
+      monsterName: 'Хобгоблин',
+      targetName: 'Испытатель',
+    },
+  },
+]);
+assert(
+  attackThenRetreat[0]?.kind === 'attack' && attackThenRetreat[1]?.kind === 'move',
+  'collect: порядок tools атака→отход'
+);
+
 console.log('ok: combat log');

@@ -1,9 +1,11 @@
-import type { IAttackLogMeta, TMonsterTurnEvent } from '@/domain/encounter';
+import type { IAttackLogMeta, IDeathSaveLogMeta, TMonsterTurnEvent } from '@/domain/encounter';
 import { attackOutcome, toAttackLogMeta } from '@/services/encounter/helpers/toAttackLogMeta';
 import type { IStrikeResult } from '@/services/encounter/helpers/strikeTypes';
 import type { IToolCallLog } from '@/services/llm/combat/runCombatToolLoop';
 import type {
   IAttackNarrationFact,
+  IDeathSaveNarrationFact,
+  THeroCombatState,
   TNarrationFact,
   TNarrationFate,
   TNarrationWound,
@@ -21,9 +23,11 @@ const woundFromAttack = (input: {
   hpBefore?: number;
   hpAfter?: number;
   targetFate: TNarrationFate;
+  alreadyUnconscious?: boolean;
 }): TNarrationWound => {
   if (input.outcome === 'miss' || input.outcome === 'nat1') return 'none';
-  if (input.targetFate === 'dead' || input.targetFate === 'unconscious') return 'fatal';
+  if (input.targetFate === 'dead') return 'fatal';
+  if (input.targetFate === 'unconscious' && !input.alreadyUnconscious) return 'fatal';
   if (input.outcome === 'crit' || input.outcome === 'autocrit') return 'heavy';
   if (input.damageTotal == null || input.hpBefore == null || input.hpBefore <= 0) return 'light';
   const ratio = input.damageTotal / input.hpBefore;
@@ -34,26 +38,47 @@ const woundFromAttack = (input: {
 
 const fateForTarget = (input: {
   targetIsOut?: boolean;
+  hpBefore?: number;
   hpAfter?: number;
   targetIsHero: boolean;
-}): TNarrationFate => {
+}): { fate: TNarrationFate; alreadyUnconscious: boolean } => {
   if (input.targetIsHero) {
-    if (input.hpAfter != null && input.hpAfter <= 0) return 'unconscious';
-    return 'alive';
+    const alreadyUnconscious = input.hpBefore != null && input.hpBefore <= 0;
+    if (alreadyUnconscious) {
+      // Добивание лежачего: targetIsOut означает смерть от провалов спасброска.
+      if (input.targetIsOut) return { fate: 'dead', alreadyUnconscious: true };
+      return { fate: 'unconscious', alreadyUnconscious: true };
+    }
+    if (input.hpAfter != null && input.hpAfter <= 0) return { fate: 'unconscious', alreadyUnconscious: false };
+    return { fate: 'alive', alreadyUnconscious: false };
   }
-  if (input.targetIsOut) return 'dead';
-  return 'alive';
+  if (input.targetIsOut) return { fate: 'dead', alreadyUnconscious: false };
+  return { fate: 'alive', alreadyUnconscious: false };
 };
 
-export const attackMetaToFact = (meta: IAttackLogMeta, opts?: { targetIsHero?: boolean }): IAttackNarrationFact => {
+export const resolveHeroCombatState = (input: {
+  hpCurrent?: number | null;
+  dead?: boolean | null;
+}): THeroCombatState => {
+  if (input.dead) return 'dead';
+  if (input.hpCurrent != null && input.hpCurrent <= 0) return 'unconscious';
+  return 'conscious';
+};
+
+export const attackMetaToFact = (
+  meta: IAttackLogMeta,
+  opts?: { targetIsHero?: boolean; step?: number }
+): IAttackNarrationFact => {
   const targetIsHero = Boolean(opts?.targetIsHero);
-  const targetFate = fateForTarget({
+  const { fate: targetFate, alreadyUnconscious } = fateForTarget({
     targetIsOut: meta.targetIsOut,
+    hpBefore: meta.hpBefore,
     hpAfter: meta.hpAfter,
     targetIsHero,
   });
   const fact: IAttackNarrationFact = {
     kind: 'attack',
+    step: opts?.step ?? 1,
     attacker: meta.attacker,
     target: meta.target,
     outcome: meta.outcome,
@@ -64,8 +89,10 @@ export const attackMetaToFact = (meta: IAttackLogMeta, opts?: { targetIsHero?: b
       hpBefore: meta.hpBefore,
       hpAfter: meta.hpAfter,
       targetFate,
+      alreadyUnconscious,
     }),
   };
+  if (alreadyUnconscious) fact.targetAlreadyUnconscious = true;
   if (meta.weapon) fact.weapon = meta.weapon;
   if (meta.attackName) fact.attackName = meta.attackName;
   if (meta.damage?.damageType) fact.damageType = meta.damage.damageType;
@@ -88,21 +115,33 @@ const heroNamesFromFacts = (heroName?: string): Set<string> => {
 
 const isHeroName = (name: string, heroNames: Set<string>): boolean => heroNames.has(name.trim().toLowerCase());
 
+export interface IFactsFromMonsterOpts {
+  heroName?: string;
+  heroState?: THeroCombatState;
+}
+
 export const factsFromMonsterEvents = (
   events: TMonsterTurnEvent[],
-  opts?: { heroName?: string }
+  opts?: IFactsFromMonsterOpts
 ): TNarrationFact[] => {
   const heroNames = heroNamesFromFacts(opts?.heroName);
   const facts: TNarrationFact[] = [];
+  let step = 1;
 
   for (const event of events) {
     if (event.kind === 'attack') {
-      facts.push(attackMetaToFact(event, { targetIsHero: isHeroName(event.target, heroNames) }));
+      facts.push(
+        attackMetaToFact(event, {
+          targetIsHero: isHeroName(event.target, heroNames),
+          step: step++,
+        })
+      );
       continue;
     }
     if (event.kind === 'move') {
       facts.push({
         kind: 'move',
+        step: step++,
         actor: event.actor,
         target: event.target,
         action: event.action,
@@ -110,18 +149,44 @@ export const factsFromMonsterEvents = (
         fled: event.fled,
         interruptedByOpportunity: event.interruptedByOpportunity,
       });
-      for (const oa of event.opportunityAttacks ?? [])
-        facts.push(attackMetaToFact(oa, { targetIsHero: isHeroName(oa.target, heroNames) }));
+      for (const oa of event.opportunityAttacks ?? []) {
+        facts.push(
+          attackMetaToFact(oa, {
+            targetIsHero: isHeroName(oa.target, heroNames),
+            step: step++,
+          })
+        );
+      }
       continue;
     }
     if (event.kind === 'out') {
-      if (event.reason === 'hp' || event.reason === 'death' || event.reason === 'fled' || event.reason === 'left')
-        facts.push({ kind: 'out', name: event.name, reason: event.reason });
+      if (event.reason === 'hp' || event.reason === 'death' || event.reason === 'fled' || event.reason === 'left') {
+        facts.push({
+          kind: 'out',
+          step: step++,
+          name: event.name,
+          reason: event.reason,
+          heroState: opts?.heroState,
+          heroName: opts?.heroName,
+        });
+      }
     }
   }
 
   return facts;
 };
+
+export const deathSaveToFact = (meta: IDeathSaveLogMeta, step = 1): IDeathSaveNarrationFact => ({
+  kind: 'death_save',
+  step,
+  actor: meta.actor,
+  success: meta.success,
+  isDead: meta.isDead,
+  isStable: meta.isStable,
+  isRevived: meta.isRevived,
+  deathSaveSuccess: meta.deathSaveSuccess,
+  deathSaveFail: meta.deathSaveFail,
+});
 
 const playerAttackResultToMeta = (
   result: Record<string, unknown>,
@@ -194,6 +259,7 @@ const isStrikeResult = (value: unknown): value is IStrikeResult =>
 export const factsFromPlayerToolCalls = (toolCalls: IToolCallLog[], playerName: string): TNarrationFact[] => {
   const facts: TNarrationFact[] = [];
   const heroNames = heroNamesFromFacts(playerName);
+  let step = 1;
 
   for (const tc of toolCalls) {
     if (!tc.ok || !tc.result || hasErrorCode(tc.result)) continue;
@@ -202,7 +268,7 @@ export const factsFromPlayerToolCalls = (toolCalls: IToolCallLog[], playerName: 
 
     if (tc.name === 'resolve_player_attack') {
       const meta = playerAttackResultToMeta(result, playerName);
-      if (meta) facts.push(attackMetaToFact(meta, { targetIsHero: false }));
+      if (meta) facts.push(attackMetaToFact(meta, { targetIsHero: false, step: step++ }));
       continue;
     }
 
@@ -221,6 +287,7 @@ export const factsFromPlayerToolCalls = (toolCalls: IToolCallLog[], playerName: 
     if (movedFeet > 0 || interrupted || result.fled) {
       facts.push({
         kind: 'move',
+        step: step++,
         actor: typeof result.playerName === 'string' ? result.playerName : playerName,
         target: typeof result.targetName === 'string' ? result.targetName : undefined,
         action,
@@ -234,7 +301,12 @@ export const factsFromPlayerToolCalls = (toolCalls: IToolCallLog[], playerName: 
     for (const oa of oas) {
       if (!isStrikeResult(oa)) continue;
       const meta = toAttackLogMeta(oa);
-      facts.push(attackMetaToFact(meta, { targetIsHero: isHeroName(meta.target, heroNames) }));
+      facts.push(
+        attackMetaToFact(meta, {
+          targetIsHero: isHeroName(meta.target, heroNames),
+          step: step++,
+        })
+      );
     }
   }
 
@@ -244,6 +316,7 @@ export const factsFromPlayerToolCalls = (toolCalls: IToolCallLog[], playerName: 
 export const shouldNarrateFacts = (facts: TNarrationFact[], opts?: { includeMoves?: boolean }): boolean =>
   facts.some((fact) => {
     if (fact.kind === 'attack') return true;
+    if (fact.kind === 'death_save') return fact.isDead || fact.isRevived;
     if (fact.kind === 'out')
       return fact.reason === 'hp' || fact.reason === 'death' || fact.reason === 'left' || fact.reason === 'fled';
     if (fact.kind === 'move') {

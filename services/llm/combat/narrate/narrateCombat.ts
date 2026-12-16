@@ -1,5 +1,6 @@
 import { sendLlmChat } from '@/services/llm/providers/sendLlmChat';
 import { buildNarratorPrompt } from './buildNarratorPrompt';
+import { extractBannedPhrases } from './extractBannedPhrases';
 import { parseNarratorReply } from './parseNarratorReply';
 import { shouldNarrateFacts } from './collectNarrationFacts';
 import type { INarrateCombatInput } from './types';
@@ -8,11 +9,14 @@ export const narrateCombat = async (input: INarrateCombatInput): Promise<string 
   if (!shouldNarrateFacts(input.facts, { includeMoves: input.includeMoves })) return null;
 
   try {
-    const system = buildNarratorPrompt({ recentLines: input.recentLines });
+    const bannedPhrases = extractBannedPhrases(input.recentLines);
+    const system = buildNarratorPrompt({ recentLines: input.recentLines, bannedPhrases });
     const user = JSON.stringify(
       {
+        scene: input.scene ?? {},
         facts: input.facts,
-        instruction: 'Опиши сцену по фактам. Не противоречь исходу.',
+        instruction:
+          'Опиши сцену строго по facts в порядке step. Не противоречь scene.heroState и targetFate. Не копируй недавние реплики.',
       },
       null,
       2
@@ -23,7 +27,7 @@ export const narrateCombat = async (input: INarrateCombatInput): Promise<string 
         { role: 'system', content: system },
         { role: 'user', content: user },
       ],
-      temperature: 0.75,
+      temperature: 0.85,
     });
 
     const content = typeof reply.content === 'string' ? reply.content : null;
