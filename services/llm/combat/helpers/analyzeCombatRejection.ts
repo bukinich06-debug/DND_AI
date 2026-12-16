@@ -13,7 +13,7 @@ const ERROR_REASON: Record<string, string> = {
   ITEM_DEPLETED: 'Предмет закончился',
   UNKNOWN_CONSUMABLE_EFFECT: 'Неизвестный эффект предмета',
   TARGET_DOWN: 'Нельзя атаковать цель с 0 HP',
-  MOVE_NOT_DECLARED: 'Сначала подойдите — в заявке не было движения.',
+  MOVE_NOT_DECLARED: 'В заявке не было движения. Сначала напишите, что подходите или отходите.',
 };
 
 const REASON_PRIORITY = [

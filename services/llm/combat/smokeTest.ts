@@ -44,6 +44,9 @@ const checkTools = () => {
 const checkRejectionHelpers = () => {
   if (playerDeclaredMove('Атакую волка')) throw new Error('атака не должна считаться движением');
   if (!playerDeclaredMove('Подхожу и бью')) throw new Error('подхожу должно считаться движением');
+  if (!playerDeclaredMove('Отбегаю от врага')) throw new Error('отбегаю должно считаться движением');
+  if (!playerDeclaredMove('Убегаю назад')) throw new Error('убегаю должно считаться движением');
+  if (!playerDeclaredMove('Бегу от врага')) throw new Error('бегу от должно считаться движением');
 
   const rejection = analyzeCombatRejection({
     toolCalls: [

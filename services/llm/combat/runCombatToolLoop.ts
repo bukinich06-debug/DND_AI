@@ -2,6 +2,7 @@ import { sendLlmChat, type ILlmMessage, type ILlmToolCall } from '@/services/llm
 import { toOpenAiCompatibleTool } from '@/services/llm/tools/toOpenAiCompatibleTool';
 import type { IToolContext } from '@/services/llm/tools/types';
 import { combatToolByName, combatTools } from './combatTools';
+import { needsAttackToolRetry } from './helpers/needsAttackToolRetry';
 import { parseCombatReply, type ICombatReply } from './parseCombatReply';
 
 const MAX_ROUNDS = 8;
@@ -88,24 +89,6 @@ const runOneTool = async (call: ILlmToolCall, ctx: IToolContext): Promise<IToolC
   }
 };
 
-const looksLikeAttack = (text: string): boolean => {
-  const lower = text.toLowerCase();
-  const attackKeywords = [
-    'атак',
-    'бью',
-    'удар',
-    'стреля',
-    'выстрел',
-    'рубл',
-    'наношу',
-    'нанесу',
-    'удари',
-    'бить',
-    'пораж',
-  ];
-  return attackKeywords.some((kw) => lower.includes(kw));
-};
-
 export const runCombatToolLoop = async ({
   system,
   ctx,
@@ -136,7 +119,14 @@ export const runCombatToolLoop = async ({
           !(typeof tc.result === 'object' && tc.result !== null && 'errorCode' in tc.result && tc.result.errorCode)
       );
 
-      if (looksLikeAttack(replyText) && !attackCalled) {
+      if (
+        needsAttackToolRetry({
+          playerAction: ctx.playerAction ?? '',
+          replyText,
+          rejected: Boolean(reply.rejection?.rejected),
+          attackCalled,
+        })
+      ) {
         attackWithoutToolAttempts++;
         console.log(`${LOG_PREFIX} повторный запрос атаки, попытка ${attackWithoutToolAttempts}`);
 
