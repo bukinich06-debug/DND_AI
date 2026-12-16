@@ -23,6 +23,12 @@ export interface IAttackDamageMeta {
   modifiers?: TDamageModifierKind[];
 }
 
+export interface IMultiattackMeta {
+  name: string;
+  index: number;
+  count: number;
+}
+
 export interface IAttackLogMeta {
   kind: 'attack';
   attacker: string;
@@ -38,6 +44,7 @@ export interface IAttackLogMeta {
   effects?: string[];
   isOpportunityAttack?: boolean;
   targetIsOut?: boolean;
+  multiattack?: IMultiattackMeta;
 }
 
 export interface IMoveLogMeta {
@@ -70,7 +77,8 @@ export interface IDeathSaveLogMeta {
 export interface IOutLogMeta {
   kind: 'out';
   name: string;
-  reason?: 'hp' | 'death' | 'fled';
+  reason?: 'hp' | 'death' | 'fled' | 'left';
+  catalogKey?: string;
 }
 
 export interface IBonusLogMeta {

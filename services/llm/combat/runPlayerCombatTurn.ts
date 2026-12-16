@@ -2,6 +2,7 @@
 
 import { playerDeclaredMove, type IEncounterResult } from '@/domain/encounter';
 import { restoreCombatTurnSnapshot, takeCombatTurnSnapshot } from '@/data/encounter';
+import { advanceCombatTurn } from '@/services/encounter/advanceCombatTurn';
 import { checkEncounterEnd } from '@/services/encounter/checkEncounterEnd';
 import { getActiveEncounter } from '@/services/encounter/getActiveEncounter';
 import { buildCombatPrompt } from './buildCombatPrompt';
@@ -52,6 +53,25 @@ export const runPlayerCombatTurn = async (input: IRunPlayerCombatTurnParams): Pr
 
   if (!currentParticipant || currentParticipant.isOut || currentParticipant.playerId !== input.playerId)
     throw new Error('NOT_PLAYER_TURN: Сейчас не ход этого игрока.');
+
+  if (ctx.player.hpCurrent <= 0) {
+    const advanced = await advanceCombatTurn({
+      campaignId: input.campaignId,
+      playerId: input.playerId,
+      playerEndedTurn: true,
+    });
+    return {
+      playerName: ctx.player.name,
+      say: '',
+      do: null,
+      toolCalls: [],
+      actionRejected: false,
+      rejectionReason: null,
+      encounterEnded: advanced.encounterEnded,
+      encounterResult: advanced.encounterResult,
+      encounter: advanced.encounter,
+    };
+  }
 
   const declaredMove = playerDeclaredMove(input.playerAction);
   const system = buildCombatPrompt(ctx, input.playerAction);

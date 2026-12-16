@@ -3,6 +3,7 @@ export type {
   IAttackRollMeta,
   IDamageBreakdown,
   IAttackDamageMeta,
+  IMultiattackMeta,
   IAttackLogMeta,
   IMoveLogMeta,
   IDeathSaveLogMeta,

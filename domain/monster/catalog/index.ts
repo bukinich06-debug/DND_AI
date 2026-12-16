@@ -24,6 +24,7 @@ export {
   isMultiattackAction,
   expandMultiattack,
   pickDefaultAttack,
+  finishesDowned,
   findCatalogNameCases,
   inflectCatalogName,
   splitNumberedName,

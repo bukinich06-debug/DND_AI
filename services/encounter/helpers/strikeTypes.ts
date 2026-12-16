@@ -32,4 +32,5 @@ export interface IStrikeResult {
   attackName: string | null;
   weaponName?: string;
   isOpportunityAttack: boolean;
+  multiattack?: { name: string; index: number; count: number };
 }
