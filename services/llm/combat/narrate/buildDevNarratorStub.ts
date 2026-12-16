@@ -1,19 +1,40 @@
 import type { TNarrationFact } from './types';
 
+const hashName = (text: string): number => {
+  let h = 0;
+  for (let i = 0; i < text.length; i += 1) h = (h * 31 + text.charCodeAt(i)) >>> 0;
+  return h;
+};
+
+const enemyDeathLines = (attacker: string, target: string, weapon: string, type: string): string[] => [
+  `${attacker} рубит ${target} (${weapon}${type}). Кровь хлещет из шеи; сквозь бульканье он отчётливо шепчет «мама…» и смотрит на тебя, будто ты можешь его спасти.`,
+  `${attacker} валит ${target} (${weapon}${type}). Тот ещё жив: цепляется ногтями за землю, пытается отползти по собственному следу крови — и обмякает лицом вниз.`,
+  `${attacker} пробивает ${target} (${weapon}${type}). Враг хватает тебя за запястье мокрой ладонью — не ударить, удержаться — глаза полны детской мольбы, пока хватка слабеет.`,
+  `${attacker} вонзает ${weapon}${type} в ${target}. Короткий безумный смех срывается в хрип; он смотрит на кровь на твоих руках и гаснет с открытым ртом.`,
+  `${attacker} поражает ${target} (${weapon}${type}). Тот пытается зажать рану обеими ладонями, всхлипывает воздух и не может вдохнуть — взгляд тускнеет на полуслове.`,
+];
+
+const heroDeathLines = (actor: string): string[] => [
+  `Дыхание ${actor} становится мелким. Ты пытаешься позвать кого угодно — голоса нет, только пузырьки крови на губах. Мысль обрывается, и ты не возвращаешься.`,
+  `Боль вдруг отступает — и это страшнее боли. Тело ${actor} становится чужим, пальцы сами разжимаются; страх остаётся последним ясным ощущением.`,
+  `Слух и зрение ${actor} гаснут по очереди. Ты ещё чувствуешь холод земли щекой — потом пустота.`,
+];
+
 const pickAttackLine = (fact: Extract<TNarrationFact, { kind: 'attack' }>): string => {
   const weapon = (fact.weapon || fact.attackName || 'оружие').toLowerCase();
   const type = fact.damageType ? `, ${fact.damageType}` : '';
+  const variant = hashName(`${fact.attacker}:${fact.target}:${weapon}`) % 5;
 
   if (fact.outcome === 'miss' || fact.outcome === 'nat1') {
     return `${fact.attacker} бьёт ${weapon} — мимо: ${fact.target} уходит с линии удара, лезвие не цепляет плоть.`;
   }
 
   if (fact.targetFate === 'dead' && fact.targetAlreadyUnconscious) {
-    return `${fact.attacker} добивает лежачего ${fact.target} (${weapon}${type}). Тело уже не защищается; жизнь уходит в беспомощности, без крика и без шанса отползти.`;
+    return `${fact.attacker} добивает лежачего ${fact.target} (${weapon}${type}). Тело уже не защищается; жизнь уходит без крика и без шанса отползти.`;
   }
 
   if (fact.targetFate === 'dead') {
-    return `${fact.attacker} рубит ${fact.target} (${weapon}${type}) насмерть. Кровь хлещет из раны; он хватается за неё, хрипит, тянется ладонью будто просит пощады, губы шевелятся беззвучным зовом — и свет в глазах гаснет.`;
+    return enemyDeathLines(fact.attacker, fact.target, weapon, type)[variant] ?? enemyDeathLines(fact.attacker, fact.target, weapon, type)[0];
   }
 
   if (fact.targetAlreadyUnconscious) {
@@ -21,7 +42,7 @@ const pickAttackLine = (fact: Extract<TNarrationFact, { kind: 'attack' }>): stri
   }
 
   if (fact.targetFate === 'unconscious') {
-    return `Удар ${weapon}${type} валит ${fact.target}. Тело не слушается, пальцы разжимаются сами; страх успевает мелькнуть до тьмы — сознание уходит.`;
+    return `Удар ${weapon}${type} валит ${fact.target}. Ноги не слушаются, мир плывёт; сознание обрывается. Ты без сил — но это ещё не смерть.`;
   }
 
   if (fact.outcome === 'crit' || fact.outcome === 'autocrit' || fact.wound === 'heavy') {
@@ -33,7 +54,7 @@ const pickAttackLine = (fact: Extract<TNarrationFact, { kind: 'attack' }>): stri
 
 const leaveLine = (name: string, heroState?: string): string => {
   if (heroState === 'unconscious' || heroState === 'dead') {
-    return `${name} смотрит на твоё неподвижное тело и уходит. Ты этого не видишь — сознание уже не здесь.`;
+    return `${name} пятится от твоего неподвижного тела и уходит. Для тебя этот миг уже пуст: сознание погасло раньше.`;
   }
   return `${name} отступает с линии боя, не желая продолжать.`;
 };
@@ -41,7 +62,8 @@ const leaveLine = (name: string, heroState?: string): string => {
 export const buildDevNarratorStubSay = (facts: TNarrationFact[]): string => {
   const deathSave = facts.find((fact) => fact.kind === 'death_save' && fact.isDead);
   if (deathSave && deathSave.kind === 'death_save') {
-    return `[dev] Силы ${deathSave.actor} кончаются. Ты лежишь и не можешь поднять руку — только страх и холод, пока дыхание обрывается.`;
+    const line = heroDeathLines(deathSave.actor)[hashName(deathSave.actor) % heroDeathLines(deathSave.actor).length];
+    return `[dev] ${line}`;
   }
 
   const attacks = facts.filter((fact): fact is Extract<TNarrationFact, { kind: 'attack' }> => fact.kind === 'attack');
@@ -51,7 +73,7 @@ export const buildDevNarratorStubSay = (facts: TNarrationFact[]): string => {
   if (out && out.kind === 'out') {
     if (out.reason === 'left') return `[dev] ${leaveLine(out.name, out.heroState)}`;
     if (out.reason === 'death' || out.reason === 'hp') {
-      return `[dev] ${out.name} падает, хватаясь за рану; в глазах мольба, потом пустота.`;
+      return `[dev] ${out.name} оседает, пытаясь удержать жизнь в ране; в глазах мольба, потом пустота.`;
     }
   }
 

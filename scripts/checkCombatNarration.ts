@@ -81,17 +81,24 @@ const oa: IAttackLogMeta = {
 assert(NARRATOR_STYLE_SAMPLES.length >= 6, 'есть образцы стиля');
 assert(buildNarratorPrompt().includes(NARRATOR_SYSTEM_MARKER), 'маркер рассказчика');
 assert(/фонтан(ом)? крови/.test(buildNarratorPrompt()), 'пример смерти Павла');
-assert(/зов(ёт|у) мат|зовом матери/.test(buildNarratorPrompt()), 'беспомощность/мать');
+assert(/«мама|маму»/.test(buildNarratorPrompt()), 'прямое слово мама в промпте');
 assert(buildNarratorPrompt().includes('беспомощность'), 'смысл беспомощности');
 assert(buildNarratorPrompt().includes('рассекает воздух'), 'запрет штампа в промпте');
-assert(!NARRATOR_STYLE_SAMPLES.some((s) => /рассекает воздух|звона в ушах|вкуса железа|под ключицу/i.test(s.text)), 'образцы без штампов');
+assert(buildNarratorPrompt().includes('ключиц'), 'запрет ключицы');
+assert(buildNarratorPrompt().includes('кольчуга'), 'запрет выдуманной брони');
+assert(buildNarratorPrompt().includes('Падение без сознания ≠ смерть') || buildNarratorPrompt().includes('без сознания ≠ смерть'), 'unconscious ≠ death');
+assert(buildNarratorPrompt().includes('разные сценарии'), 'разные сценарии смерти');
+assert(!NARRATOR_STYLE_SAMPLES.some((s) => /рассекает воздух|звона в ушах|вкуса железа|под ключицу|кольчуг/i.test(s.text)), 'образцы без штампов/брони');
 assert(buildNarratorPrompt({ recentLines: ['Клинок свистит у плеча хобгоблина'] }).includes('Клинок свистит'), 'недавние строки');
 
 const banned = extractBannedPhrases([
   'Гоблин смотрит на твоё неподвижное тело и уходит в тень.',
   'Гоблин 2 смотрит на твоё неподвижное тело и уходит в тень.',
+  'Стрела проходит сквозь твоё плечо, не сводя с тебя глаз.',
 ]);
 assert(banned.some((p) => p.includes('неподвижное')), 'бан из повторов ухода');
+assert(banned.includes('не сводя с тебя глаз'), 'бан повторяющегося оборота');
+assert(banned.includes('ключицу') || banned.includes('ключица'), 'бан ключицы в списке');
 assert(NARRATOR_BANNED_PHRASES.every((p) => banned.includes(p.toLowerCase()) || banned.includes(p)), 'базовые штампы в бане');
 
 const missFact = attackMetaToFact(miss);
@@ -251,14 +258,18 @@ assert(parseNarratorReply('{"say":""}') === null, 'пустой say');
 assert(parseNarratorReply('просто текст без json') === 'просто текст без json', 'plain text');
 
 const stubMiss = buildDevNarratorStubSay([missFact]);
-assert(!/рассекает воздух/i.test(stubMiss), `stub miss без штампа: ${stubMiss}`);
+assert(!/рассекает воздух|воздух|ключиц/i.test(stubMiss), `stub miss без штампа: ${stubMiss}`);
 assert(/мимо|уходит/i.test(stubMiss), `stub miss: ${stubMiss}`);
 const stubDeath = buildDevNarratorStubSay([deathFact]);
-assert(/мольб|пощад|зов/i.test(stubDeath), `stub death беспомощность: ${stubDeath}`);
+assert(/мама|мольб|отполз|запясть|смех|вдохнуть/i.test(stubDeath), `stub death вариант: ${stubDeath}`);
 const stubLeave = buildDevNarratorStubSay(leaveFacts);
-assert(/неподвижн|не здесь|не видишь/i.test(stubLeave), `stub leave unconscious: ${stubLeave}`);
+assert(/неподвижн|погасло|пуст/i.test(stubLeave), `stub leave unconscious: ${stubLeave}`);
+assert(!/ты не видишь/i.test(stubLeave), 'stub leave без штампа не видишь');
 const stubAlready = buildDevNarratorStubSay([alreadyFact]);
 assert(!/валит|падает|опору/i.test(stubAlready), `stub already down: ${stubAlready}`);
+const stubFall = buildDevNarratorStubSay([attackMetaToFact(heroDown, { targetIsHero: true })]);
+assert(/не смерть|ещё не смерть/i.test(stubFall), `stub fall не как смерть: ${stubFall}`);
+assert(!/последняя мысль|не возвращаешь/i.test(stubFall), 'stub fall без финала смерти');
 
 const strike: IStrikeResult = {
   hit: true,
