@@ -197,8 +197,9 @@ export const resolveMonsterAttackTool: ILlmTool = {
         );
       }
 
-      const count = strikes.length;
-      for (let i = 0; i < count; i += 1) strikes[i].multiattack = { name: chosen.name, index: i + 1, count };
+      const plannedCount = inRange.length;
+      for (let i = 0; i < strikes.length; i += 1)
+        strikes[i].multiattack = { name: chosen.name, index: i + 1, count: plannedCount };
 
       const last = strikes.at(-1);
       return {

@@ -7,6 +7,7 @@ import {
   type IAttackLogMeta,
 } from '@/domain/encounter';
 import { loadCatalog } from '@/domain/monster';
+import { collectMonsterTurnEvents } from '@/services/encounter/helpers/collectMonsterTurnEvents';
 import { attackOutcome, toAttackLogMeta } from '@/services/encounter/helpers/toAttackLogMeta';
 import type { IStrikeResult } from '@/services/encounter/helpers/strikeTypes';
 
@@ -191,6 +192,47 @@ assert(
   `мультиатака меч: ${multiSame}`
 );
 
+const hobDrop: IAttackLogMeta = {
+  ...hobMiss,
+  outcome: 'crit',
+  d20: { natural: 20, modifier: 3, total: 23, rolls: [20], rollMode: 'normal' },
+  damage: {
+    total: 11,
+    raw: 11,
+    damageType: 'рубящий',
+    breakdown: { rolls: [5, 5], bonus: 1 },
+  },
+  multiattack: { name: 'Мультиатака', index: 1, count: 2 },
+};
+const hobSecond: IAttackLogMeta = {
+  ...hobHit,
+  damage: {
+    total: 16,
+    raw: 16,
+    damageType: 'рубящий',
+    breakdown: { rolls: [8, 7], bonus: 1 },
+  },
+  multiattack: { name: 'Мультиатака', index: 2, count: 2 },
+};
+const splitByOut = formatMonsterTurnMessage(undefined, [
+  hobDrop,
+  { kind: 'out', name: 'Испытатель', reason: 'hp' },
+  hobSecond,
+]);
+assert(
+  splitByOut ===
+    'Хобгоблин применяет мультиатаку: два удара длинным мечом. 1-й удар: критическое попадание, 11 рубящего. 2-й удар: попадание, 16 рубящего. Испытатель выбывает из боя',
+  `мультиатака не рвётся out: ${splitByOut}`
+);
+
+const oneOfTwo = formatMonsterTurnMessage(undefined, [hobDrop]);
+assert(
+  oneOfTwo === 'Хобгоблин применяет мультиатаку: два удара длинным мечом. 1-й удар: критическое попадание, 11 рубящего',
+  `мультиатака count плановый: ${oneOfTwo}`
+);
+assert(oneOfTwo.includes('1-й удар'), 'номер из multiattack.index');
+assert(!oneOfTwo.includes('один удар'), 'не «один удар» при count=2');
+
 const bite: IAttackLogMeta = {
   kind: 'attack',
   attacker: 'Волк',
@@ -224,5 +266,41 @@ assert(
   withMulti.multiattack?.index === 1 && withMulti.multiattack?.count === 2,
   'toAttackLogMeta multiattack index/count'
 );
+
+const baseStrike: IStrikeResult = {
+  ...strike,
+  attackerName: 'Хобгоблин',
+  targetName: 'Испытатель',
+  attackName: 'Длинный меч',
+  hit: true,
+  isNatural1: false,
+  attackRoll: 14,
+  attackRolls: [14],
+  attackTotal: 17,
+};
+const collected = collectMonsterTurnEvents('Хобгоблин', [
+  {
+    name: 'resolve_monster_attack',
+    args: {},
+    ok: true,
+    result: {
+      strikes: [
+        {
+          ...baseStrike,
+          targetIsOut: true,
+          multiattack: { name: 'Мультиатака', index: 1, count: 2 },
+        },
+        {
+          ...baseStrike,
+          targetIsOut: true,
+          multiattack: { name: 'Мультиатака', index: 2, count: 2 },
+        },
+      ],
+    },
+  },
+]);
+assert(collected[0]?.kind === 'attack' && collected[1]?.kind === 'attack', 'collect: оба удара подряд');
+assert(collected[2]?.kind === 'out' && collected[2].reason === 'hp', 'collect: out после группы');
+assert(collected.filter((e) => e.kind === 'out').length === 1, 'collect: один out на цель');
 
 console.log('ok: combat log');

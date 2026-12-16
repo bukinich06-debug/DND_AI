@@ -1,4 +1,4 @@
-import type { IBonusLogMeta, IMoveLogMeta, IOutLogMeta, TMonsterTurnEvent } from '@/domain/encounter';
+import type { IBonusLogMeta, IMoveLogMeta, TMonsterTurnEvent } from '@/domain/encounter';
 import { toAttackLogMeta } from './toAttackLogMeta';
 import type { IStrikeResult } from './strikeTypes';
 
@@ -107,13 +107,17 @@ export const collectMonsterTurnEvents = (actorName: string, toolCalls: IToolCall
     const strikes =
       res.strikes && res.strikes.length > 0 ? res.strikes : res.attackRoll !== undefined ? [res as IStrikeResult] : [];
 
+    const landed: IStrikeResult[] = [];
     for (const strike of strikes) {
       if (strike.hit === undefined && strike.attackRoll === undefined) continue;
+      landed.push(strike);
       events.push(toAttackLogMeta(strike));
-      if (strike.targetIsOut) {
-        const outEvent: IOutLogMeta = { kind: 'out', name: strike.targetName, reason: 'hp' };
-        events.push(outEvent);
-      }
+    }
+    const outNames = new Set<string>();
+    for (const strike of landed) {
+      if (!strike.targetIsOut || outNames.has(strike.targetName)) continue;
+      outNames.add(strike.targetName);
+      events.push({ kind: 'out', name: strike.targetName, reason: 'hp' });
     }
   }
 

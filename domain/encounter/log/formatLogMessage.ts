@@ -134,29 +134,31 @@ const formatMultiattackClause = (attacks: IAttackLogMeta[]): string => {
   const first = attacks[0];
   const actor = formatName(first.attacker, 'nom', 'start');
   const multiName = inflectName(first.multiattack?.name ?? 'Мультиатака', 'acc').toLowerCase();
+  const planned = first.multiattack?.count ?? attacks.length;
   const labels = attacks.map((event) => attackLabel(event));
   const uniqueLabels = [...new Set(labels.filter((label): label is string => Boolean(label)))];
   const allSame = uniqueLabels.length <= 1;
 
   let intro: string;
   if (allSame && uniqueLabels[0]) {
-    const { count, word } = hitCountPhrase(attacks.length);
+    const { count, word } = hitCountPhrase(planned);
     const weaponIns = inflectWeapon(uniqueLabels[0], 'ins').toLowerCase();
     intro = `${actor} применяет ${multiName}: ${count} ${word} ${weaponIns}`;
   } else if (uniqueLabels.length > 0) {
     intro = `${actor} применяет ${multiName}: ${uniqueLabels.map((label) => label.toLowerCase()).join(' и ')}`;
   } else {
-    const { count, word } = hitCountPhrase(attacks.length);
+    const { count, word } = hitCountPhrase(planned);
     intro = `${actor} применяет ${multiName}: ${count} ${word}`;
   }
 
-  const strikes = attacks.map((event, index) => {
+  const strikes = attacks.map((event) => {
     const label = attackLabel(event);
     const nameBit = !allSame && label ? ` (${label.toLowerCase()})` : '';
     const result = outcomeText(event);
     const dmg = damageText(event);
     const hitPart = dmg ? `${result}, ${dmg}` : result;
-    return `${index + 1}-й удар${nameBit}: ${hitPart}`;
+    const n = event.multiattack?.index ?? 1;
+    return `${n}-й удар${nameBit}: ${hitPart}`;
   });
 
   return `${intro}. ${strikes.join('. ')}`;
@@ -169,14 +171,24 @@ export const formatMonsterTurnMessage = (say: string | undefined, events: TMonst
     const event = events[i];
     if (event.kind === 'attack' && event.multiattack) {
       const group: IAttackLogMeta[] = [];
+      const deferredOut: IOutLogMeta[] = [];
       const multiName = event.multiattack.name;
       while (i < events.length) {
         const next = events[i];
+        if (next.kind === 'out' && next.reason === 'hp') {
+          deferredOut.push(next);
+          i += 1;
+          continue;
+        }
         if (next.kind !== 'attack' || next.multiattack?.name !== multiName) break;
+        const lastIndex = group.at(-1)?.multiattack?.index;
+        const nextIndex = next.multiattack?.index;
+        if (lastIndex != null && nextIndex != null && nextIndex <= lastIndex) break;
         group.push(next);
         i += 1;
       }
       parts.push(formatMultiattackClause(group));
+      for (const out of deferredOut) parts.push(formatOutMessage(out));
       continue;
     }
     if (event.kind === 'attack') parts.push(attackClause(event, 'start', { skipOut: true }));
