@@ -1,0 +1,32 @@
+{
+  "id": "fullPack",
+  "name": "Полный набор",
+  "description": "Герой с разнообразными предметами: оружие ближнего и дальнего боя, броня, щит, расходники, квестовый предмет, прочее и монеты. Часть надета, часть в сумке.",
+  "coinsCp": 2500,
+  "items": [
+    { "key": "longsword", "equipSlot": "mainHand" },
+    { "key": "shield", "equipSlot": "offHand" },
+    { "key": "leatherArmor", "equipSlot": "armor" },
+    { "key": "longbow", "equipSlot": "ranged" },
+    { "key": "greatsword" },
+    { "key": "dagger", "quantity": 2 },
+    { "key": "arrows", "quantity": 20 },
+    { "key": "potionOfHealing", "quantity": 3 },
+    { "key": "potionOfGreaterHealing" },
+    { "key": "antitoxin" },
+    { "key": "backpack" },
+    { "key": "torch", "quantity": 5 },
+    { "key": "rations", "quantity": 7 },
+    { "key": "waterskin" },
+    { "key": "thievesTools" },
+    {
+      "name": "Ключ от древнего склепа",
+      "kind": "key",
+      "description": "Ржавый железный ключ с печатью ордена Стражей. Нужен, чтобы открыть дверь в склеп предков.",
+      "weight": 0.1,
+      "valueCp": null,
+      "rarity": null,
+      "isMagical": false
+    }
+  ]
+}
