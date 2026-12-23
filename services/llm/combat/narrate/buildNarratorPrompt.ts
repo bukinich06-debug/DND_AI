@@ -1,18 +1,29 @@
+import {
+  collectAttackStyleSamples,
+  formatAttackStyleSamplesForPrompt,
+  type IAttackStyleSampleBlock,
+} from './helpers/collectAttackStyleSamples';
 import { extractBannedPhrases } from './extractBannedPhrases';
 import {
   ENEMY_DEATH_SCENARIOS,
   HERO_DEATH_SCENARIOS,
   NARRATOR_STYLE_SAMPLES,
 } from './styleSamples';
+import type { TNarrationFact } from './types';
 
 interface IBuildNarratorPromptParams {
+  facts?: TNarrationFact[];
   recentLines?: string[];
   bannedPhrases?: string[];
   /** Индекс сценария смерти для чередования (0..n). */
   deathVariantIndex?: number;
+  /** Готовые блоки примеров (для тестов). */
+  attackStyleBlocks?: IAttackStyleSampleBlock[];
+  /** RNG для выборки примеров из справочника. */
+  random?: () => number;
 }
 
-const formatSamples = () =>
+const formatStaticSamples = () =>
   NARRATOR_STYLE_SAMPLES.map((sample, index) => `${index + 1}. (${sample.label}) ${sample.text}`).join('\n');
 
 const formatScenarios = (items: readonly string[]) => items.map((s, i) => `${i + 1}) ${s}`).join('; ');
@@ -20,13 +31,29 @@ const formatScenarios = (items: readonly string[]) => items.map((s, i) => `${i +
 export const NARRATOR_SYSTEM_MARKER = 'рассказчик боя D&D';
 
 export const buildNarratorPrompt = ({
+  facts,
   recentLines,
   bannedPhrases,
   deathVariantIndex = 0,
+  attackStyleBlocks,
+  random,
 }: IBuildNarratorPromptParams = {}): string => {
   const banned = bannedPhrases ?? extractBannedPhrases(recentLines);
   const enemyScenario = ENEMY_DEATH_SCENARIOS[deathVariantIndex % ENEMY_DEATH_SCENARIOS.length];
   const heroScenario = HERO_DEATH_SCENARIOS[deathVariantIndex % HERO_DEATH_SCENARIOS.length];
+
+  const blocks =
+    attackStyleBlocks ??
+    (facts ? collectAttackStyleSamples(facts, { random }) : []);
+  const catalogSamples = formatAttackStyleSamplesForPrompt(blocks);
+
+  const catalogBlock =
+    catalogSamples.length > 0
+      ? `\n\n## Ориентиры тона из справочника (случайная выборка под факты хода)
+Ориентируйся на тон и телесность этих примеров. Сам выбери наиболее подходящий вариант с учётом конкретного противника (его анатомии и поведения: волк не говорит и не смеётся) и местности.
+Адаптируй под текущую сцену. НЕ копируй формулировки дословно — это ориентир, не шаблон.
+${catalogSamples}`
+      : '';
 
   const recentBlock =
     recentLines && recentLines.length > 0
@@ -45,8 +72,8 @@ ${recentLines.map((line, i) => `${i + 1}. ${line}`).join('\n')}`
 
   return `Ты — ${NARRATOR_SYSTEM_MARKER}. Тебе дают УЖЕ случившиеся факты хода в поле facts (у каждого есть step). Твоя работа — одно живое, мрачное, телесное описание на русском строго по этим фактам.
 
-## Стиль (образцы тона; не копируй дословно; имена и оружие ТОЛЬКО из facts)
-${formatSamples()}
+## Стиль (общие образцы; не копируй дословно; имена и оружие ТОЛЬКО из facts)
+${formatStaticSamples()}${catalogBlock}
 
 ## Смерть врага — разные сценарии, не одна схема
 Смерть страшнее попадания. Жуткость = кровь + беспомощность, от которой игроку на секунду хочется пожалеть врага или испугаться себя.

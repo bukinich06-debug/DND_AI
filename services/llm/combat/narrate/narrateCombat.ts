@@ -13,6 +13,7 @@ export const narrateCombat = async (input: INarrateCombatInput): Promise<string 
     const bannedPhrases = extractBannedPhrases(input.recentLines);
     const deathVariantIndex = pickDeathVariantIndex(input.recentLines, input.facts);
     const system = buildNarratorPrompt({
+      facts: input.facts,
       recentLines: input.recentLines,
       bannedPhrases,
       deathVariantIndex,
@@ -23,7 +24,7 @@ export const narrateCombat = async (input: INarrateCombatInput): Promise<string 
         facts: input.facts,
         deathVariantIndex,
         instruction:
-          'Опиши сцену строго по facts в порядке step. Не противоречь scene.heroState и targetFate. Не копируй недавние реплики и запрещённые куски. Для смерти врага следуй deathVariantIndex / предпочтительному сценарию из system.',
+          'Опиши сцену строго по facts в порядке step. Не противоречь scene.heroState и targetFate. Не копируй недавние реплики и запрещённые куски. Ориентируйся на тон примеров из справочника в system — адаптируй под противника и местность, не копируй дословно. Для смерти врага следуй deathVariantIndex / предпочтительному сценарию из system.',
       },
       null,
       2
