@@ -64,6 +64,8 @@ export interface IMonsterCatalogEntry {
   actions: IMonsterAction[] | null;
   reactions: IMonsterAbility[] | null;
   legendaryActions: IMonsterAction[] | null;
+  /** Примеры предсмертного поведения вида для рассказчика боя. */
+  deaths: string[];
   lootCoinsCp: number;
   finishesDowned?: boolean;
 }

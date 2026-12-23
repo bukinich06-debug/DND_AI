@@ -80,13 +80,12 @@ const oa: IAttackLogMeta = {
 
 assert(NARRATOR_STYLE_SAMPLES.length >= 4, 'есть общие образцы стиля');
 assert(buildNarratorPrompt().includes(NARRATOR_SYSTEM_MARKER), 'маркер рассказчика');
-assert(/«мама|маму»/.test(buildNarratorPrompt()), 'прямое слово мама в промпте');
 assert(buildNarratorPrompt().includes('беспомощность'), 'смысл беспомощности');
 assert(buildNarratorPrompt().includes('рассекает воздух'), 'запрет штампа в промпте');
 assert(buildNarratorPrompt().includes('ключиц'), 'запрет ключицы');
 assert(buildNarratorPrompt().includes('кольчуга'), 'запрет выдуманной брони');
 assert(buildNarratorPrompt().includes('Падение без сознания ≠ смерть') || buildNarratorPrompt().includes('без сознания ≠ смерть'), 'unconscious ≠ death');
-assert(buildNarratorPrompt().includes('разные сценарии'), 'разные сценарии смерти');
+assert(buildNarratorPrompt().includes('разные сценарии') || buildNarratorPrompt().includes('Варианты-фолбэк'), 'сценарии/фолбэк смерти');
 assert(!NARRATOR_STYLE_SAMPLES.some((s) => /рассекает воздух|звона в ушах|вкуса железа|под ключицу|кольчуг/i.test(s.text)), 'образцы без штампов/брони');
 assert(buildNarratorPrompt({ recentLines: ['Клинок свистит у плеча хобгоблина'] }).includes('Клинок свистит'), 'недавние строки');
 
@@ -95,6 +94,9 @@ const deathPrompt = buildNarratorPrompt({
   random: () => 0.1,
 });
 assert(deathPrompt.includes('Ориентиры тона из справочника'), 'справочник в промпте смерти');
+assert(deathPrompt.includes('Предсмертное поведение вида'), 'видовые deaths в промпте смерти');
+assert(deathPrompt.includes('Гоблин'), 'вид гоблина в промпте');
+assert(/мама/i.test(deathPrompt) || deathPrompt.includes('мольб') || deathPrompt.includes('хрип'), 'тон гоблинской смерти');
 assert(deathPrompt.includes('кинжал') || deathPrompt.includes('меч') || deathPrompt.includes('рубящий') || deathPrompt.includes('колющий'), 'класс/тип из фактов в промпте');
 
 const banned = extractBannedPhrases([

@@ -3,6 +3,11 @@ import {
   formatAttackStyleSamplesForPrompt,
   type IAttackStyleSampleBlock,
 } from './helpers/collectAttackStyleSamples';
+import {
+  collectMonsterDeathSamples,
+  formatMonsterDeathSamplesForPrompt,
+  type IMonsterDeathSampleBlock,
+} from './helpers/collectMonsterDeathSamples';
 import { extractBannedPhrases } from './extractBannedPhrases';
 import {
   ENEMY_DEATH_SCENARIOS,
@@ -17,8 +22,10 @@ interface IBuildNarratorPromptParams {
   bannedPhrases?: string[];
   /** Индекс сценария смерти для чередования (0..n). */
   deathVariantIndex?: number;
-  /** Готовые блоки примеров (для тестов). */
+  /** Готовые блоки примеров оружия (для тестов). */
   attackStyleBlocks?: IAttackStyleSampleBlock[];
+  /** Готовый блок видовых смертей (для тестов). */
+  monsterDeathBlock?: IMonsterDeathSampleBlock | null;
   /** RNG для выборки примеров из справочника. */
   random?: () => number;
 }
@@ -36,6 +43,7 @@ export const buildNarratorPrompt = ({
   bannedPhrases,
   deathVariantIndex = 0,
   attackStyleBlocks,
+  monsterDeathBlock,
   random,
 }: IBuildNarratorPromptParams = {}): string => {
   const banned = bannedPhrases ?? extractBannedPhrases(recentLines);
@@ -47,6 +55,14 @@ export const buildNarratorPrompt = ({
     (facts ? collectAttackStyleSamples(facts, { random }) : []);
   const catalogSamples = formatAttackStyleSamplesForPrompt(blocks);
 
+  const deathBlock =
+    monsterDeathBlock !== undefined
+      ? monsterDeathBlock
+      : facts
+        ? collectMonsterDeathSamples(facts, { random })
+        : null;
+  const speciesDeathSamples = formatMonsterDeathSamplesForPrompt(deathBlock);
+
   const catalogBlock =
     catalogSamples.length > 0
       ? `\n\n## Ориентиры тона из справочника (случайная выборка под факты хода)
@@ -54,6 +70,28 @@ export const buildNarratorPrompt = ({
 Адаптируй под текущую сцену. НЕ копируй формулировки дословно — это ориентир, не шаблон.
 ${catalogSamples}`
       : '';
+
+  const speciesDeathBlock =
+    speciesDeathSamples.length > 0 && deathBlock
+      ? `\n\n## Предсмертное поведение вида «${deathBlock.monsterName}» (случайная выборка из deaths)
+У этого вида своя смерть. Сочетай характер раны от конкретного оружия / типа урона с видовым предсмертным поведением.
+Выбери жест, который подходит к ране и местности. НЕ копируй строки дословно — это ориентир тона и жеста, не шаблон.
+Учитывай природу существа: зверь без речи и смеха; нежить без крови, кишок и дыхания.
+${speciesDeathSamples}`
+      : '';
+
+  const enemyDeathSection =
+    speciesDeathSamples.length > 0
+      ? `## Смерть врага — видовое поведение важнее общих схем
+Смерть страшнее попадания. Жуткость = телесный реализм + беспомощность, от которой игроку на секунду хочется пожалеть врага или испугаться себя.
+ЗАПРЕЩЕНА одна и та же схема в каждой смерти (оседает на колени → хватается за рану → мокрый хрип → губы шевелятся → замирает).
+Опирайся на видовые примеры выше и на характер раны из оружейного справочника; не навязывай человеческую речь зверю и не рисуй кровь у скелета.`
+      : `## Смерть врага — разные сценарии, не одна схема
+Смерть страшнее попадания. Жуткость = кровь + беспомощность, от которой игроку на секунду хочется пожалеть врага или испугаться себя.
+ЗАПРЕЩЕНА одна и та же схема в каждой смерти (оседает на колени → хватается за рану → мокрый хрип → губы шевелятся → замирает).
+Выбирай ДРУГОЙ жест каждый раз. Варианты-фолбэк (вид неизвестен): ${formatScenarios(ENEMY_DEATH_SCENARIOS)}.
+Сейчас для смерти врага предпочти сценарий: «${enemyScenario}».
+Учитывай природу существа: волк не говорит и не смеётся; нежить без крови и дыхания.`;
 
   const recentBlock =
     recentLines && recentLines.length > 0
@@ -73,14 +111,9 @@ ${recentLines.map((line, i) => `${i + 1}. ${line}`).join('\n')}`
   return `Ты — ${NARRATOR_SYSTEM_MARKER}. Тебе дают УЖЕ случившиеся факты хода в поле facts (у каждого есть step). Твоя работа — одно живое, мрачное, телесное описание на русском строго по этим фактам.
 
 ## Стиль (общие образцы; не копируй дословно; имена и оружие ТОЛЬКО из facts)
-${formatStaticSamples()}${catalogBlock}
+${formatStaticSamples()}${catalogBlock}${speciesDeathBlock}
 
-## Смерть врага — разные сценарии, не одна схема
-Смерть страшнее попадания. Жуткость = кровь + беспомощность, от которой игроку на секунду хочется пожалеть врага или испугаться себя.
-ЗАПРЕЩЕНА одна и та же схема в каждой смерти (оседает на колени → хватается за рану → мокрый хрип → губы шевелятся → замирает).
-Выбирай ДРУГОЙ жест каждый раз. Варианты: ${formatScenarios(ENEMY_DEATH_SCENARIOS)}.
-Сейчас для смерти врага предпочти сценарий: «${enemyScenario}».
-Слово «мама» / «маму» должно звучать ПРЯМО иногда (не каждый раз): если этот сценарий про маму — напиши «мама» или «маму» явно, не заменяй на «зовёт кого-то по имени».
+${enemyDeathSection}
 
 ## Смерть героя — тоже разные образы
 Предпочти сценарий: «${heroScenario}».

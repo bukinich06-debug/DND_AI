@@ -21,6 +21,7 @@ const skeleton = byKey('skeleton');
 for (const entry of catalog) {
   assert(entry.nameCases.nom === entry.name, `${entry.key}: nom совпадает с name`);
   assert(Boolean(entry.nameCases.gen && entry.nameCases.dat && entry.nameCases.acc), `${entry.key}: падежи`);
+  assert(Array.isArray(entry.deaths) && entry.deaths.length >= 1, `${entry.key}: deaths`);
 }
 
 assert(hasCatalogTrait(goblin.traits, CATALOG_TRAIT.nimble), 'гоблин: Юркий');
