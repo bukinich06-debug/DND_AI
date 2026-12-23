@@ -6,4 +6,5 @@ export type { TMonsterBonusKind } from './bonusKinds';
 export { isMultiattackName, isMultiattackAction, expandMultiattack } from './multiattack';
 export { pickDefaultAttack } from './pickAttack';
 export { finishesDowned } from './finishesDowned';
-export { findCatalogNameCases, inflectCatalogName, splitNumberedName } from './nameCases';
+export { findCatalogEntryByName, splitNumberedName } from './findEntryByName';
+export { findCatalogNameCases, inflectCatalogName } from './nameCases';

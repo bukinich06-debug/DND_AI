@@ -43,6 +43,7 @@ const ALLOWED = new Set([
   'actions',
   'reactions',
   'legendaryActions',
+  'deaths',
   'lootCoinsCp',
   'finishesDowned',
 ]);
@@ -239,6 +240,16 @@ const parseEntry = (raw: unknown, index: number): IMonsterCatalogEntry => {
     legendaryActions = row.legendaryActions.map((la) => validateAction(la, where, 'legendaryActions'));
   }
 
+  if (!Array.isArray(row.deaths) || row.deaths.length < 1)
+    throw new Error(`${where}: deaths — непустой массив строк.`);
+  const deaths: string[] = [];
+  for (let i = 0; i < row.deaths.length; i += 1) {
+    const line = row.deaths[i];
+    if (typeof line !== 'string' || !line.trim())
+      throw new Error(`${where}.deaths[${i}]: нужна непустая строка.`);
+    deaths.push(line.trim());
+  }
+
   if (typeof row.lootCoinsCp !== 'number' || !Number.isInteger(row.lootCoinsCp) || row.lootCoinsCp < 0)
     throw new Error(`${where}: lootCoinsCp — целое ≥ 0.`);
 
@@ -276,6 +287,7 @@ const parseEntry = (raw: unknown, index: number): IMonsterCatalogEntry => {
     actions,
     reactions,
     legendaryActions,
+    deaths,
     lootCoinsCp: row.lootCoinsCp as number,
     ...(typeof row.finishesDowned === 'boolean' ? { finishesDowned: row.finishesDowned } : {}),
   };

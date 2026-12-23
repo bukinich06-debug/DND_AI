@@ -11,6 +11,7 @@ export type {
 export { getCatalogMonsterByKey } from './getByKey';
 export { searchMonsterCatalog } from './searchCatalog';
 export { loadCatalog } from './loadCatalog';
+export { validateCatalogFile, assertUniqueKeys } from './validateCatalog';
 export {
   matchCatalogAction,
   getAttackType,
@@ -25,6 +26,7 @@ export {
   expandMultiattack,
   pickDefaultAttack,
   finishesDowned,
+  findCatalogEntryByName,
   findCatalogNameCases,
   inflectCatalogName,
   splitNumberedName,
