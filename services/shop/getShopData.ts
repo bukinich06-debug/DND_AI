@@ -5,7 +5,6 @@ import { getSpecialtyByKey } from '@/domain/shop/specialty';
 import type { IShopData, IShopItem } from '@/domain/shop';
 import { getNpc } from '@/services/npc/crud/getNpc';
 import { getPlayer } from '@/services/player/crud/getPlayer';
-import { ensureShopStock } from './ensureShopStock';
 import type { IItem } from '@/domain/item';
 
 export const getShopData = async (npcId: string, playerId: string): Promise<IShopData> => {
@@ -16,8 +15,6 @@ export const getShopData = async (npcId: string, playerId: string): Promise<ISho
   const player = await getPlayer(playerId);
 
   if (player.campaignId !== npc.campaignId) throw new Error('Игрок и NPC принадлежат разным кампаниям.');
-
-  await ensureShopStock(npc.id);
 
   const items = await itemRepository.listByOwnerId({ kind: 'npc', id: npc.id });
 

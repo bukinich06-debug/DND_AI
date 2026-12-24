@@ -17,6 +17,8 @@ export const listScenarios = async (): Promise<ITestShopScenariosResult> => {
         specialtyKey: specialty.key,
         specialtyName: specialty.name,
         playerCoinsCp: preset.playerCoinsCp,
+        coinsCp: preset.playerCoinsCp,
+        itemsCount: preset.emptyStock ? 0 : specialty.catalogKeys.length,
         emptyStock: preset.emptyStock,
       };
     }),

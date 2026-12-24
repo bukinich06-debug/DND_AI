@@ -14,6 +14,8 @@ export interface ITestShopListItem {
   specialtyKey: string;
   specialtyName: string;
   playerCoinsCp: number;
+  coinsCp: number;
+  itemsCount: number;
   emptyStock: boolean;
 }
 
