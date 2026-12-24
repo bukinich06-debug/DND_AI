@@ -1,0 +1,8 @@
+{
+  "id": "weaponsmith",
+  "name": "Оружейник",
+  "description": "Богатый игрок (500 зм) у оружейника с полным ассортиментом оружия.",
+  "specialtyKey": "weaponsmith",
+  "playerCoinsCp": 50000,
+  "emptyStock": false
+}

@@ -1,0 +1,8 @@
+{
+  "id": "emptyShop",
+  "name": "Пустой магазин",
+  "description": "Торговец с пустым ассортиментом — проверка пустого магазина.",
+  "specialtyKey": "generalGoods",
+  "playerCoinsCp": 5000,
+  "emptyStock": true
+}

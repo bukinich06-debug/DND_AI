@@ -1,0 +1,8 @@
+{
+  "id": "armorer",
+  "name": "Бронник",
+  "description": "Средний бюджет (150 зм) у бронника: доспехи и щиты.",
+  "specialtyKey": "armorer",
+  "playerCoinsCp": 15000,
+  "emptyStock": false
+}

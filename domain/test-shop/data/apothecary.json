@@ -1,0 +1,8 @@
+{
+  "id": "apothecary",
+  "name": "Аптекарь",
+  "description": "Средний бюджет (200 зм) у аптекаря: зелья и яды.",
+  "specialtyKey": "apothecary",
+  "playerCoinsCp": 20000,
+  "emptyStock": false
+}
