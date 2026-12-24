@@ -4,13 +4,16 @@ import { requireDevTools } from '@/app/api/test/_shared/requireDevTools';
 import { applyShopPreset } from '@/services/test-shop/applyShopPreset';
 
 interface IBody {
-  scenario: string;
+  scenario?: string;
+  scenarioId?: string;
   playerCoinsCp?: number;
 }
 
 const parseBody = (body: IBody) => {
   if (!body || typeof body !== 'object') throw new Error('Тело запроса обязательно.');
-  if (typeof body.scenario !== 'string' || !body.scenario.trim()) throw new Error('scenario обязателен.');
+
+  const scenario = body.scenario ?? body.scenarioId;
+  if (typeof scenario !== 'string' || !scenario.trim()) throw new Error('scenario обязателен.');
 
   if (body.playerCoinsCp !== undefined) {
     if (typeof body.playerCoinsCp !== 'number' || !Number.isInteger(body.playerCoinsCp) || body.playerCoinsCp < 0)
@@ -18,7 +21,7 @@ const parseBody = (body: IBody) => {
   }
 
   return {
-    scenario: body.scenario.trim(),
+    scenario: scenario.trim(),
     playerCoinsCp: body.playerCoinsCp,
   };
 };
