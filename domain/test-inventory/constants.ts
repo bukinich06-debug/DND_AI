@@ -1,6 +1,7 @@
 /** Isolated from seed and combat test fixtures. */
 export const TEST_CAMPAIGN_ID = 'cmtestcampaigninvent01';
 export const TEST_PLAYER_ID = 'cmtestplayerinvent01';
+export const TEST_LOCATION_ID = 'cmtestlocationinvent01';
 
 export const DEFAULT_TEST_HERO = {
   name: 'Испытатель',
@@ -33,4 +34,13 @@ export const DEFAULT_TEST_HERO = {
   saveProf: ['str', 'con'],
   coinsCp: 0,
   notes: 'Герой для тестового полигона инвентаря.',
+};
+
+export const DEFAULT_TEST_LOCATION = {
+  kind: 'room' as const,
+  name: 'Полигон инвентаря',
+  summary: 'Тестовая локация для drop и take.',
+  description: 'Небольшая комната тестового полигона инвентаря. Здесь можно класть и подбирать предметы.',
+  features: 'Стол; полка; сундук.',
+  tags: ['test', 'inventory'],
 };

@@ -38,7 +38,7 @@ export const assertEquipOnItem = (item: {
       );
   }
 
-  if (isTwoHanded(item.properties) && slot === EquipSlot.mainHand && !isRangedWeapon(item.properties))
+  if (isTwoHanded(item.properties) && slot !== EquipSlot.mainHand && !isRangedWeapon(item.properties))
     throw new Error('Двуручное оружие можно держать только в основной руке.');
 };
 
