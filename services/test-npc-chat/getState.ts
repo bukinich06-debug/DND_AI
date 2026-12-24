@@ -37,6 +37,7 @@ export const getState = async ({ campaignId, npcId, playerId }: IGetStateParams)
       personality: npc.personality,
       appearance: npc.appearance,
       shopSpecialtyKey: npc.shopSpecialtyKey,
+      coins: toCoins(npc.coinsCp ?? 0),
     },
     player: { id: player.id, name: player.name, coins: toCoins(player.coinsCp) },
     relation: relation && { score: relation.score, stance: relationStance(relation.score), notes: relation.note },
