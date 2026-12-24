@@ -8,9 +8,6 @@ export default function Home() {
         <Link href="/api-docs">API Docs (Swagger)</Link>
       </p>
       <p>
-        <Link href="/npc-chat">NPC chat (тест)</Link>
-      </p>
-      <p>
         <Link href="/location-look">Location look (тест)</Link>
       </p>
       <p>

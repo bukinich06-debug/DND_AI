@@ -1212,6 +1212,132 @@ export const schemas = {
       npcId: { type: 'string' },
       playerId: { type: 'string' },
       messages: { type: 'array', items: { $ref: '#/components/schemas/NpcChatMessage' } },
+      checkOutcome: { $ref: '#/components/schemas/CheckOutcome' },
+    },
+  },
+  CheckOutcome: {
+    type: 'object',
+    required: ['skill', 'dc', 'd20', 'bonus', 'total', 'passed'],
+    properties: {
+      skill: { type: 'string' },
+      dc: { type: 'number' },
+      d20: { type: 'number' },
+      bonus: { type: 'number' },
+      total: { type: 'number' },
+      passed: { type: 'boolean' },
+      knowledgeId: { type: 'string', nullable: true },
+    },
+  },
+  NpcChatPresetListItem: {
+    type: 'object',
+    required: ['id', 'title', 'description', 'npcName', 'npcRole', 'initialRelation', 'suggestedPrompts'],
+    properties: {
+      id: { type: 'string' },
+      title: { type: 'string' },
+      description: { type: 'string' },
+      npcName: { type: 'string' },
+      npcRole: { type: 'string' },
+      initialRelation: { type: 'integer' },
+      suggestedPrompts: { type: 'array', items: { type: 'string' } },
+    },
+  },
+  NpcChatScenariosReply: {
+    type: 'object',
+    required: ['presets'],
+    properties: {
+      presets: {
+        type: 'array',
+        items: { $ref: '#/components/schemas/NpcChatPresetListItem' },
+      },
+    },
+  },
+  NpcChatResetRequest: {
+    type: 'object',
+    required: ['presetId'],
+    properties: {
+      presetId: { type: 'string' },
+    },
+  },
+  NpcChatStateNpc: {
+    type: 'object',
+    required: ['id', 'name', 'personality', 'appearance'],
+    properties: {
+      id: { type: 'string' },
+      name: { type: 'string' },
+      role: { type: 'string', nullable: true },
+      personality: { type: 'string' },
+      appearance: { type: 'string' },
+      shopSpecialtyKey: { type: 'string', nullable: true },
+    },
+  },
+  NpcChatStatePlayer: {
+    type: 'object',
+    required: ['id', 'name', 'coins'],
+    properties: {
+      id: { type: 'string' },
+      name: { type: 'string' },
+      coins: { type: 'integer' },
+    },
+  },
+  NpcChatStateRelation: {
+    type: 'object',
+    required: ['score', 'stance', 'npcId', 'playerId'],
+    properties: {
+      score: { type: 'integer' },
+      stance: { type: 'string' },
+      notes: { type: 'string', nullable: true },
+      npcId: { type: 'string' },
+      playerId: { type: 'string' },
+    },
+  },
+  NpcChatStateKnowledge: {
+    type: 'object',
+    required: ['id', 'topic', 'visibility', 'content'],
+    properties: {
+      id: { type: 'string' },
+      topic: { type: 'string' },
+      visibility: { type: 'string' },
+      skill: { type: 'string', nullable: true },
+      dc: { type: 'integer', nullable: true },
+      content: { type: 'string' },
+    },
+  },
+  NpcChatStateMemory: {
+    type: 'object',
+    required: ['id', 'summary', 'importance'],
+    properties: {
+      id: { type: 'string' },
+      summary: { type: 'string' },
+      importance: { type: 'integer' },
+      createdAt: { type: 'string', nullable: true },
+    },
+  },
+  NpcChatState: {
+    type: 'object',
+    required: ['npc', 'player', 'knowledge', 'memories'],
+    properties: {
+      npc: { $ref: '#/components/schemas/NpcChatStateNpc' },
+      player: { $ref: '#/components/schemas/NpcChatStatePlayer' },
+      relation: { $ref: '#/components/schemas/NpcChatStateRelation', nullable: true },
+      knowledge: {
+        type: 'array',
+        items: { $ref: '#/components/schemas/NpcChatStateKnowledge' },
+      },
+      memories: {
+        type: 'array',
+        items: { $ref: '#/components/schemas/NpcChatStateMemory' },
+      },
+    },
+  },
+  NpcChatResetReply: {
+    type: 'object',
+    required: ['presetId', 'campaignId', 'playerId', 'npcId', 'state'],
+    properties: {
+      presetId: { type: 'string' },
+      campaignId: { type: 'string' },
+      playerId: { type: 'string' },
+      npcId: { type: 'string' },
+      state: { $ref: '#/components/schemas/NpcChatState' },
     },
   },
   NpcChatReply: {
@@ -1277,9 +1403,9 @@ export const schemas = {
   },
   NpcChatHooksReply: {
     type: 'object',
-    required: ['hooks'],
+    required: ['turn'],
     properties: {
-      hooks: {
+      turn: {
         type: 'array',
         items: { $ref: '#/components/schemas/NpcChatHookRun' },
       },

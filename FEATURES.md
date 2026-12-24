@@ -174,8 +174,7 @@ Master system prompt различает:
 | Слой | Путь |
 |------|------|
 | services | [`services/llm/npc/`](services/llm/npc/) (`chatWithNpc`, `runNpcToolLoop`, `npcTools`); hooks [`services/llm/hooks/`](services/llm/hooks/); provider [`sendDeepseekChat`](services/llm/providers/sendDeepseekChat.ts) |
-| API | [`app/api/test/npc-chat/`](app/api/test/npc-chat/) |
-| UI (тест) | [`app/npc-chat/`](app/npc-chat/), [`components/npc-chat/`](components/npc-chat/) (hooks слева, tools справа) |
+| API | [`app/api/test/npc-chat/`](app/api/test/npc-chat/) (dev-tools: chat, hooks, scenarios, reset, state) |
 | docs | [`services/llm/hooks/README.md`](services/llm/hooks/README.md) |
 
 ### Player turn

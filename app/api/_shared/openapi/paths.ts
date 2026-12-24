@@ -930,7 +930,7 @@ export const paths = {
   '/api/test/npc-chat': {
     post: {
       tags: ['NpcChat'],
-      summary: 'Реплика NPC-агента (DeepSeek)',
+      summary: 'Реплика NPC-агента (DeepSeek, только ENABLE_DEV_TOOLS)',
       requestBody: {
         required: true,
         ...json(ref('NpcChatRequest')),
@@ -948,7 +948,7 @@ export const paths = {
   '/api/test/npc-chat/hooks': {
     get: {
       tags: ['NpcChat', 'Location'],
-      summary: 'Статус post-hooks по turnId (NPC-чат)',
+      summary: 'Статус post-hooks по turnId (NPC-чат, только ENABLE_DEV_TOOLS)',
       parameters: [
         {
           name: 'turnId',
@@ -961,6 +961,57 @@ export const paths = {
         '200': {
           description: 'OK',
           ...json(ref('NpcChatHooksReply')),
+        },
+        ...errorResponses,
+      },
+    },
+  },
+
+  '/api/test/npc-chat/scenarios': {
+    get: {
+      tags: ['NpcChat'],
+      summary: 'Список пресетов тестового полигона NPC-чата',
+      responses: {
+        '200': {
+          description: 'OK',
+          ...json(ref('NpcChatScenariosReply')),
+        },
+        ...errorResponses,
+      },
+    },
+  },
+
+  '/api/test/npc-chat/reset': {
+    post: {
+      tags: ['NpcChat'],
+      summary: 'Сброс тестовой фикстуры NPC-чата под пресет',
+      requestBody: {
+        required: true,
+        ...json(ref('NpcChatResetRequest')),
+      },
+      responses: {
+        '200': {
+          description: 'OK',
+          ...json(ref('NpcChatResetReply')),
+        },
+        ...errorResponses,
+      },
+    },
+  },
+
+  '/api/test/npc-chat/state': {
+    get: {
+      tags: ['NpcChat'],
+      summary: 'Состояние NPC/игрока/relation/knowledge/memories для тестового UI',
+      parameters: [
+        { name: 'campaignId', in: 'query', required: true, schema: { type: 'string' } },
+        { name: 'npcId', in: 'query', required: true, schema: { type: 'string' } },
+        { name: 'playerId', in: 'query', required: true, schema: { type: 'string' } },
+      ],
+      responses: {
+        '200': {
+          description: 'OK',
+          ...json(ref('NpcChatState')),
         },
         ...errorResponses,
       },
