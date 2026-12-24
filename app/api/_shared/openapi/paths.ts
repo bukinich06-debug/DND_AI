@@ -945,6 +945,57 @@ export const paths = {
     },
   },
 
+  '/api/test/npc-chat/scenarios': {
+    get: {
+      tags: ['NpcChat'],
+      summary: 'Пресеты тестового NPC-чата (dev tools)',
+      responses: {
+        '200': {
+          description: 'OK',
+          ...json(ref('NpcChatPresetsReply')),
+        },
+        ...errorResponses,
+      },
+    },
+  },
+
+  '/api/test/npc-chat/reset': {
+    post: {
+      tags: ['NpcChat'],
+      summary: 'Сбросить тестового NPC по пресету (dev tools)',
+      requestBody: {
+        required: true,
+        ...json(ref('NpcChatResetRequest')),
+      },
+      responses: {
+        '200': {
+          description: 'OK',
+          ...json(ref('NpcChatResetReply')),
+        },
+        ...errorResponses,
+      },
+    },
+  },
+
+  '/api/test/npc-chat/state': {
+    get: {
+      tags: ['NpcChat'],
+      summary: 'Состояние NPC для тест-инспектора (dev tools)',
+      parameters: [
+        { name: 'campaignId', in: 'query', required: true, schema: { type: 'string' } },
+        { name: 'npcId', in: 'query', required: true, schema: { type: 'string' } },
+        { name: 'playerId', in: 'query', required: true, schema: { type: 'string' } },
+      ],
+      responses: {
+        '200': {
+          description: 'OK',
+          ...json(ref('NpcChatTestState')),
+        },
+        ...errorResponses,
+      },
+    },
+  },
+
   '/api/test/npc-chat/hooks': {
     get: {
       tags: ['NpcChat', 'Location'],

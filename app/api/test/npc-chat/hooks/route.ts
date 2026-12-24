@@ -1,15 +1,14 @@
+import { requireQuery } from '@/app/api/_shared/requireQuery';
 import { ok, toErrorResponse } from '@/app/api/_shared/respond';
-import { getTurn } from '@/services/llm/hooks/store/hookLogStore';
+import { requireDevTools } from '@/app/api/test/_shared/requireDevTools';
+import { getHooks } from '@/services/test-npc-chat/getHooks';
 
 export const GET = async (req: Request) => {
+  const blocked = requireDevTools();
+  if (blocked) return blocked;
+
   try {
-    const turnId = new URL(req.url).searchParams.get('turnId')?.trim() || '';
-    if (!turnId) throw new Error('turnId обязателен.');
-
-    const hooks = getTurn(turnId);
-    if (!hooks) throw new Error('Ход post-hooks не найден.');
-
-    return ok({ hooks });
+    return ok(await getHooks(requireQuery(req.url, 'turnId').trim()));
   } catch (e) {
     return toErrorResponse(e);
   }
