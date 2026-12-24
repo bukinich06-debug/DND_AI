@@ -1,0 +1,8 @@
+{
+  "id": "poorPlayer",
+  "name": "Почти пустой кошелёк",
+  "description": "Оружейник и почти пустой кошелёк (5 см), чтобы проверять нехватку денег.",
+  "specialtyKey": "weaponsmith",
+  "playerCoinsCp": 50,
+  "emptyStock": false
+}

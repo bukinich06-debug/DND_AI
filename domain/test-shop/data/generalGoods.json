@@ -1,0 +1,8 @@
+{
+  "id": "generalGoods",
+  "name": "Общие товары",
+  "description": "Небольшой бюджет (25 зм) у торговца снаряжением и бытовыми предметами.",
+  "specialtyKey": "generalGoods",
+  "playerCoinsCp": 2500,
+  "emptyStock": false
+}
