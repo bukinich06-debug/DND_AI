@@ -24,17 +24,23 @@ export interface IShopData {
   items: IShopItem[];
 }
 
-export interface IBuyFromShopInput {
-  campaignId?: string;
-  playerId: string;
-  npcId: string;
+export interface IBuyShopLine {
   itemId: string;
   quantity: number;
 }
 
+export interface IBuyFromShopInput {
+  campaignId?: string;
+  playerId: string;
+  npcId: string;
+  items: IBuyShopLine[];
+}
+
 export interface IBuyFromShopResult {
   ok: boolean;
+  items: IShopItem[];
   item: IShopItem;
+  totalCostCp: number;
   playerCoinsCp: number;
   npcCoinsCp: number;
 }
