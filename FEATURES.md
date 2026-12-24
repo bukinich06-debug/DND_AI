@@ -169,13 +169,21 @@ Master system prompt различает:
 
 ### NPC chat agent
 
-Диалог с NPC через DeepSeek: preload характера/relation/memories/about-me (факты о себе по `aboutNpcId`)/acquaintances/knowledge + **tool loop** (все LLM tools). Ответ `{ say, do, toolCalls }`. После ответа — **post-hooks** (фон): сначала `resolveMentionedLocations` (места из реплики → поиск / stub в дереве + дорога между поселениями), затем `resolveMentionedNpcs` (stub или обновление знакомого, двустороннее знакомство); следующий запрос к тому же чату ждёт завершения хука (lock, timeout 90s). Тест UI с логом tools.
+Диалог с NPC через DeepSeek: preload характера/relation/memories/about-me (факты о себе по `aboutNpcId`)/acquaintances/knowledge + **tool loop** (все LLM tools). Ответ `{ say, do, toolCalls }`. После ответа — **post-hooks** (фон): сначала `resolveMentionedLocations` (места из реплики → поиск / stub в дереве + дорога между поселениями), затем `resolveMentionedNpcs` (stub или обновление знакомого, двустороннее знакомство); следующий запрос к тому же чату ждёт завершения хука (lock, timeout 90s). Тестовый UI живёт в репозитории DND_UI (`/[locale]/dev/npc-chat`), здесь — только dev-API под `ENABLE_DEV_TOOLS`.
+
+**Тестовый API:**
+- GET `/api/test/npc-chat/scenarios` — пресеты NPC
+- POST `/api/test/npc-chat/reset` `{ presetId }` — изолированная тестовая кампания по пресету
+- GET `/api/test/npc-chat/state?campaignId=&npcId=&playerId=` — NPC, отношение, знания (с `content`), память
+- POST `/api/test/npc-chat` `{ campaignId, npcId, playerId, messages, checkOutcome? }` — реплика NPC
+- GET `/api/test/npc-chat/hooks?turnId=` — статус post-hooks
 
 | Слой | Путь |
 |------|------|
-| services | [`services/llm/npc/`](services/llm/npc/) (`chatWithNpc`, `runNpcToolLoop`, `npcTools`); hooks [`services/llm/hooks/`](services/llm/hooks/); provider [`sendDeepseekChat`](services/llm/providers/sendDeepseekChat.ts) |
+| domain | [`domain/test-npc-chat/`](domain/test-npc-chat/) — пресеты (JSON), валидация, типы тестового полигона |
+| data | [`data/test-npc-chat/`](data/test-npc-chat/) |
+| services | [`services/llm/npc/`](services/llm/npc/) (`chatWithNpc`, `runNpcToolLoop`, `npcTools`); hooks [`services/llm/hooks/`](services/llm/hooks/); provider [`sendDeepseekChat`](services/llm/providers/sendDeepseekChat.ts); тестовый полигон [`services/test-npc-chat/`](services/test-npc-chat/) |
 | API | [`app/api/test/npc-chat/`](app/api/test/npc-chat/) |
-| UI (тест) | [`app/npc-chat/`](app/npc-chat/), [`components/npc-chat/`](components/npc-chat/) (hooks слева, tools справа) |
 | docs | [`services/llm/hooks/README.md`](services/llm/hooks/README.md) |
 
 ### Player turn

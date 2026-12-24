@@ -1212,6 +1212,20 @@ export const schemas = {
       npcId: { type: 'string' },
       playerId: { type: 'string' },
       messages: { type: 'array', items: { $ref: '#/components/schemas/NpcChatMessage' } },
+      checkOutcome: { $ref: '#/components/schemas/NpcChatCheckOutcome' },
+    },
+  },
+  NpcChatCheckOutcome: {
+    type: 'object',
+    required: ['skill', 'dc', 'roll', 'modifier', 'total', 'passed'],
+    properties: {
+      skill: { type: 'string' },
+      dc: { type: 'number' },
+      roll: { type: 'number' },
+      modifier: { type: 'number' },
+      total: { type: 'number' },
+      passed: { type: 'boolean' },
+      knowledgeId: { type: 'string', nullable: true },
     },
   },
   NpcChatReply: {
@@ -1226,6 +1240,11 @@ export const schemas = {
         items: { $ref: '#/components/schemas/NpcChatToolCall' },
       },
       turnId: { type: 'string' },
+      openShop: {
+        type: 'object',
+        required: ['specialtyKey'],
+        properties: { specialtyKey: { type: 'string' } },
+      },
     },
   },
   NpcChatToolCall: {
@@ -1261,27 +1280,149 @@ export const schemas = {
       },
     },
   },
-  NpcChatHookRun: {
+  NpcChatHookEntry: {
     type: 'object',
-    required: ['turnId', 'name', 'status', 'toolCalls'],
+    required: ['hook', 'status'],
     properties: {
-      turnId: { type: 'string' },
-      name: { type: 'string' },
+      hook: { type: 'string' },
       status: { type: 'string', enum: ['running', 'done', 'failed'] },
-      toolCalls: {
-        type: 'array',
-        items: { $ref: '#/components/schemas/NpcChatToolCall' },
-      },
+      startedAt: { type: 'string', format: 'date-time' },
+      finishedAt: { type: 'string', format: 'date-time' },
+      durationMs: { type: 'number' },
+      result: {},
       error: { type: 'string' },
     },
   },
   NpcChatHooksReply: {
     type: 'object',
-    required: ['hooks'],
+    required: ['turn'],
     properties: {
-      hooks: {
+      turn: {
+        type: 'object',
+        nullable: true,
+        required: ['turnId', 'status', 'entries'],
+        properties: {
+          turnId: { type: 'string' },
+          status: { type: 'string', enum: ['running', 'done', 'failed'] },
+          entries: {
+            type: 'array',
+            items: { $ref: '#/components/schemas/NpcChatHookEntry' },
+          },
+        },
+      },
+    },
+  },
+  NpcChatPresetsReply: {
+    type: 'object',
+    required: ['presets'],
+    properties: {
+      presets: {
         type: 'array',
-        items: { $ref: '#/components/schemas/NpcChatHookRun' },
+        items: {
+          type: 'object',
+          required: ['id', 'title', 'description', 'npcName', 'npcRole', 'initialRelation', 'suggestedPrompts'],
+          properties: {
+            id: { type: 'string' },
+            title: { type: 'string' },
+            description: { type: 'string' },
+            npcName: { type: 'string' },
+            npcRole: { type: 'string' },
+            initialRelation: { type: 'integer' },
+            suggestedPrompts: { type: 'array', items: { type: 'string' } },
+          },
+        },
+      },
+    },
+  },
+  NpcChatResetRequest: {
+    type: 'object',
+    required: ['presetId'],
+    properties: {
+      presetId: { type: 'string' },
+    },
+  },
+  NpcChatResetReply: {
+    type: 'object',
+    required: ['presetId', 'campaignId', 'playerId', 'npcId', 'state'],
+    properties: {
+      presetId: { type: 'string' },
+      campaignId: { type: 'string' },
+      playerId: { type: 'string' },
+      npcId: { type: 'string' },
+      state: { $ref: '#/components/schemas/NpcChatTestState' },
+    },
+  },
+  NpcChatTestState: {
+    type: 'object',
+    required: ['npc', 'player', 'relation', 'knowledge', 'memories'],
+    properties: {
+      npc: {
+        type: 'object',
+        required: ['id', 'name', 'role', 'personality', 'appearance', 'shopSpecialtyKey'],
+        properties: {
+          id: { type: 'string' },
+          name: { type: 'string' },
+          role: { type: 'string', nullable: true },
+          personality: { type: 'string', nullable: true },
+          appearance: { type: 'string', nullable: true },
+          shopSpecialtyKey: { type: 'string', nullable: true },
+        },
+      },
+      player: {
+        type: 'object',
+        required: ['id', 'name'],
+        properties: {
+          id: { type: 'string' },
+          name: { type: 'string' },
+          coins: {
+            type: 'object',
+            properties: {
+              pp: { type: 'integer' },
+              gp: { type: 'integer' },
+              ep: { type: 'integer' },
+              sp: { type: 'integer' },
+              cp: { type: 'integer' },
+            },
+          },
+        },
+      },
+      relation: {
+        type: 'object',
+        nullable: true,
+        required: ['score'],
+        properties: {
+          score: { type: 'integer' },
+          stance: { type: 'string', nullable: true, enum: ['hostile', 'cold', 'neutral', 'warm', 'devoted'] },
+          notes: { type: 'string', nullable: true },
+        },
+      },
+      knowledge: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['id', 'topic', 'visibility', 'skill', 'dc', 'content'],
+          properties: {
+            id: { type: 'string' },
+            topic: { type: 'string' },
+            visibility: { type: 'string', enum: ['open', 'check', 'hidden'] },
+            skill: { type: 'string', nullable: true },
+            dc: { type: 'integer', nullable: true },
+            content: { type: 'string' },
+          },
+        },
+      },
+      memories: {
+        type: 'array',
+        items: {
+          type: 'object',
+          required: ['id', 'summary', 'importance', 'createdAt'],
+          properties: {
+            id: { type: 'string' },
+            summary: { type: 'string' },
+            importance: { type: 'integer', nullable: true },
+            createdAt: { type: 'string', format: 'date-time' },
+          },
+        },
       },
     },
   },

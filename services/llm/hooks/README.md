@@ -20,7 +20,7 @@ Lock-ключ для NPC-чата: `chatHookKey(campaignId, npcId, playerId)`.
 | Места (NPC) | `location/resolveMentionedLocations.ts` |
 | Люди (NPC) | `npc/resolveMentionedNpcs.ts` |
 | HTTP | `POST /api/test/npc-chat`, статус `GET /api/test/npc-chat/hooks?turnId=` |
-| Тест UI | `/npc-chat` (hooks слева, чат, tools справа) |
+| Тест UI | репозиторий DND_UI, `/[locale]/dev/npc-chat` |
 
 ---
 
@@ -41,6 +41,15 @@ Preload чата: character, relation, собственные memories, **about-
   npcId: string
   playerId: string
   messages: Array<{ role: 'user' | 'assistant'; content: string }>
+  checkOutcome?: {
+    skill: string
+    dc: number
+    roll: number
+    modifier: number
+    total: number
+    passed: boolean
+    knowledgeId?: string | null
+  }
 }
 ```
 
@@ -63,7 +72,7 @@ Preload чата: character, relation, собственные memories, **about-
 
 `do` — только важное наблюдаемое действие; иначе `null`. В историю ассистента кладётся `say`.  
 `toolCalls` — вызовы **диалога** за этот send (пустой массив, если tools не нужны).  
-`turnId` — poll `GET /api/test/npc-chat/hooks?turnId=` → `{ hooks: [{ turnId, name, status, toolCalls, error? }] }` (`running` | `done` | `failed`).
+`turnId` — poll `GET /api/test/npc-chat/hooks?turnId=` → `{ turn: { turnId, status, entries: [{ hook, status, result, error? }] } | null }` (`running` | `done` | `failed`); `result` — tool calls хука, `turn: null` — ход неизвестен.
 
 ### `IHookContext`
 
