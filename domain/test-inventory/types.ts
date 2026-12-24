@@ -38,4 +38,15 @@ export interface ITestInventoryListItem {
   itemsCount: number;
 }
 
+export interface ITestInventoryCatalogOption {
+  key: string;
+  name: string;
+  kind: ItemKind;
+}
+
+export interface ITestInventoryScenariosResult {
+  scenarios: ITestInventoryListItem[];
+  catalog: ITestInventoryCatalogOption[];
+}
+
 export const isCatalogItem = (item: ITestInventoryItem): item is ITestInventoryCatalogItem => 'key' in item;

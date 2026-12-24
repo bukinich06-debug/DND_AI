@@ -1,6 +1,13 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { getCatalogItemByKey } from '@/domain/item';
+import {
+  assertEquipOnItem,
+  getCatalogItemByKey,
+  occupantsToUnequip,
+  searchItemCatalog,
+  type IItem,
+} from '@/domain/item';
+import { EquipSlot } from '@/domain/shared';
 import { assertUniqueIds, countPresetItems, isCatalogItem, loadPresets, validatePreset } from '@/domain/test-inventory';
 
 const assert = (cond: unknown, message: string) => {
@@ -17,6 +24,33 @@ const mustFail = (run: () => unknown, needle: string, message: string) => {
   }
   throw new Error(message);
 };
+
+const mustPass = (run: () => unknown, message: string) => {
+  try {
+    run();
+  } catch (error) {
+    const text = error instanceof Error ? error.message : String(error);
+    throw new Error(`${message}: ${text}`);
+  }
+};
+
+const stubItem = (
+  partial: Partial<IItem> & Pick<IItem, 'id' | 'name' | 'kind' | 'equipSlot' | 'properties'>
+): IItem => ({
+  campaignId: 'test',
+  rarity: null,
+  description: '',
+  weight: null,
+  valueCp: null,
+  coinsCp: 0,
+  quantity: 1,
+  catalogKey: null,
+  isMagical: false,
+  playerId: 'player',
+  npcId: null,
+  locationId: null,
+  ...partial,
+});
 
 const dir = join(process.cwd(), 'domain/test-inventory/data');
 const files = readdirSync(dir)
@@ -144,4 +178,99 @@ mustFail(
   'неверный слот для оружия должен падать'
 );
 
-console.log(`ok: ${loaded.length} test inventory presets (overloaded weight ≈ ${totalWeight} lb)`);
+const greataxe = getCatalogItemByKey('greataxe');
+const shield = getCatalogItemByKey('shield');
+const dagger = getCatalogItemByKey('dagger');
+
+mustPass(
+  () =>
+    assertEquipOnItem({
+      kind: greataxe.kind,
+      quantity: 1,
+      playerId: 'player',
+      equipSlot: EquipSlot.mainHand,
+      properties: greataxe.properties,
+    }),
+  'двуручное оружие можно надеть в mainHand'
+);
+
+mustFail(
+  () =>
+    assertEquipOnItem({
+      kind: greataxe.kind,
+      quantity: 1,
+      playerId: 'player',
+      equipSlot: EquipSlot.offHand,
+      properties: greataxe.properties,
+    }),
+  'основной руке',
+  'двуручное оружие нельзя надеть в offHand'
+);
+
+mustFail(
+  () =>
+    validatePreset(
+      {
+        id: 'bad',
+        name: 'Пак',
+        coinsCp: 0,
+        items: [{ key: 'greataxe', equipSlot: 'offHand' }],
+      },
+      'bad.json'
+    ),
+  'основной руке',
+  'пресет с двуручным в offHand должен падать'
+);
+
+const offHandShield = stubItem({
+  id: 'shield-1',
+  name: shield.name,
+  kind: shield.kind,
+  equipSlot: EquipSlot.offHand,
+  properties: shield.properties,
+});
+const mainHandDagger = stubItem({
+  id: 'dagger-1',
+  name: dagger.name,
+  kind: dagger.kind,
+  equipSlot: EquipSlot.mainHand,
+  properties: dagger.properties,
+});
+const mainHandGreataxe = stubItem({
+  id: 'axe-1',
+  name: greataxe.name,
+  kind: greataxe.kind,
+  equipSlot: EquipSlot.mainHand,
+  properties: greataxe.properties,
+});
+
+const unequipForTwoHanded = occupantsToUnequip({ equipSlot: EquipSlot.mainHand, properties: greataxe.properties }, [
+  offHandShield,
+  mainHandDagger,
+]);
+assert(
+  unequipForTwoHanded.some((item) => item.id === 'shield-1') &&
+    unequipForTwoHanded.some((item) => item.id === 'dagger-1'),
+  'надевание двуручного в mainHand снимает обе руки'
+);
+
+const unequipForOffHand = occupantsToUnequip({ equipSlot: EquipSlot.offHand, properties: shield.properties }, [
+  mainHandGreataxe,
+]);
+assert(
+  unequipForOffHand.some((item) => item.id === 'axe-1'),
+  'надевание в offHand снимает двуручное из mainHand'
+);
+
+const { items: catalogItems } = searchItemCatalog();
+assert(catalogItems.length > 0, 'каталог предметов не пуст');
+assert(
+  catalogItems.every(
+    (item) => typeof item.key === 'string' && typeof item.name === 'string' && typeof item.kind === 'string'
+  ),
+  'каталог отдаёт key/name/kind'
+);
+
+console.log(
+  `ok: ${loaded.length} test inventory presets (overloaded weight ≈ ${totalWeight} lb, catalog ${catalogItems.length})`
+);
