@@ -1,5 +1,8 @@
+import { monsterInstanceRepository } from '@/data/monster';
 import { npcRepository } from '@/data/npc';
+import { db } from '@/data/shared';
 import type { RelationStance } from '@/domain/npc';
+import type { QuestNpcRole, QuestStatus } from '@/domain/shared';
 import { KnowledgeReveal, type TimeOfDay } from '@/domain/shared';
 import { getCampaign } from '@/services/campaign/crud/getCampaign';
 import { listLocationsByCampaign } from '@/services/location/crud/listLocationsByCampaign';
@@ -14,6 +17,24 @@ import { getNpcRelationOrDefault } from '@/services/npc/relation/getNpcRelationO
 import { getPlayer } from '@/services/player/crud/getPlayer';
 
 const MEMORY_LIMIT = 10;
+
+export interface INpcQuestContext {
+  id: string;
+  title: string;
+  description: string;
+  status: QuestStatus;
+  /** Роли этого NPC в квесте: giver, participant, target, witness. */
+  roles: QuestNpcRole[];
+  locationId: string | null;
+  locationName: string | null;
+  /** Состояние монстров в локации квеста; null, если у квеста нет локации или монстров там нет. */
+  objective: {
+    total: number;
+    alive: number;
+    dead: number;
+    monsters: Array<{ name: string; alive: number; dead: number }>;
+  } | null;
+}
 
 interface ILoadNpcChatContextParams {
   campaignId: string;
@@ -79,6 +100,10 @@ export interface INpcChatContext {
     timeOfDay: TimeOfDay;
   };
   arrivalTitle: string | null;
+  /** Баланс NPC в медных: нужен, чтобы понимать, хватит ли на награду за квест. */
+  npcCoinsCp: number;
+  /** Квесты кампании, связанные с этим NPC через QuestNpc. */
+  quests: INpcQuestContext[];
   allowWorldExpansion: boolean;
   /** Списки мира для закрытого сценария; null, если саморасширение включено. */
   closedWorld: IClosedWorld | null;
@@ -137,6 +162,54 @@ export const loadNpcChatContext = async ({
     importance: m.importance,
     fromName: fromById.get(m.npcId) ?? 'неизвестный',
   }));
+
+  const questLinks = await db.questNpc.findMany({
+    where: { npcId, quest: { campaignId } },
+    include: { quest: { include: { location: { select: { name: true } } } } },
+    orderBy: { quest: { title: 'asc' } },
+  });
+  const questById = new Map<string, INpcQuestContext>();
+  for (const link of questLinks) {
+    const existing = questById.get(link.questId);
+    if (existing) {
+      existing.roles.push(link.role as QuestNpcRole);
+      continue;
+    }
+    const q = link.quest;
+    let objective: INpcQuestContext['objective'] = null;
+    if (q.locationId) {
+      const monsters = (await monsterInstanceRepository.listByLocationId(q.locationId)).filter(
+        (m) => m.campaignId === campaignId
+      );
+      if (monsters.length > 0) {
+        const byName = new Map<string, { name: string; alive: number; dead: number }>();
+        for (const m of monsters) {
+          const row = byName.get(m.name) ?? { name: m.name, alive: 0, dead: 0 };
+          if (m.hpCurrent > 0) row.alive += 1;
+          else row.dead += 1;
+          byName.set(m.name, row);
+        }
+        const alive = monsters.filter((m) => m.hpCurrent > 0).length;
+        objective = {
+          total: monsters.length,
+          alive,
+          dead: monsters.length - alive,
+          monsters: [...byName.values()],
+        };
+      }
+    }
+    questById.set(link.questId, {
+      id: q.id,
+      title: q.title,
+      description: q.description,
+      status: q.status as QuestStatus,
+      roles: [link.role as QuestNpcRole],
+      locationId: q.locationId,
+      locationName: q.location?.name ?? null,
+      objective,
+    });
+  }
+  const quests = [...questById.values()];
 
   const acquaintances = await listNpcAcquaintancesDetailed(npcId);
 
@@ -210,5 +283,7 @@ export const loadNpcChatContext = async ({
       timeOfDay: campaign.timeOfDay,
     },
     arrivalTitle: arrivalTitle?.trim() || null,
+    npcCoinsCp: npc.coinsCp,
+    quests,
   };
 };

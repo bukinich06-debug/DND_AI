@@ -13,6 +13,7 @@ import { scheduleMeetingTool } from '@/services/llm/tools/scheduleMeetingTool';
 import { searchPlayerItemsTool } from '@/services/llm/tools/searchPlayerItemsTool';
 import { transferCoinsTool } from '@/services/llm/tools/transferCoinsTool';
 import type { ILlmTool } from '@/services/llm/tools/types';
+import { updateQuestStatusTool } from '@/services/llm/tools/updateQuestStatusTool';
 import { worsenNpcRelationTool } from '@/services/llm/tools/worsenNpcRelationTool';
 
 export const npcTools: ILlmTool[] = [
@@ -31,6 +32,7 @@ export const npcTools: ILlmTool[] = [
   listNpcKnowledgeTool,
   getNpcKnowledgeTool,
   scheduleMeetingTool,
+  updateQuestStatusTool,
 ];
 
 export const npcToolByName = new Map(npcTools.map((tool) => [tool.name, tool]));

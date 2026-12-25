@@ -18,6 +18,7 @@ Tools для агента Мастера. Контекст (`IToolContext`): в�
 |------|------|------------|
 | `get_coins` | `getCoinsTool.ts` | Баланс монет |
 | `transfer_coins` | `transferCoinsTool.ts` | Перевод монет (покупка / лут) |
+| `update_quest_status` | `updateQuestStatusTool.ts` | Смена статуса квеста NPC |
 | `search_player_items` | `searchPlayerItemsTool.ts` | Инвентарь / поиск предмета |
 | `get_player_proficiencies` | `getPlayerProficienciesTool.ts` | Навыки и владения |
 | `get_player_conditions` | `getPlayerConditionsTool.ts` | Активные состояния |
@@ -783,6 +784,51 @@ Post-hook ([hooks README](../hooks/README.md)). Upsert дороги между �
 ```
 
 Уникальные именные предметы кампании не добавляются через этот tool — они создаются вручную.
+
+---
+
+## `update_quest_status`
+
+Меняет статус квеста кампании. Доступен NPC в диалоге (`npcTools.ts`). Если tool вызывает NPC (`ctx.npcId`), NPC должен быть связан с квестом через `QuestNpc`, иначе отказ.
+
+Статусы в БД (`QuestStatus`): `available`, `active`, `done`, `failed`. Значение `completed` принимается как синоним `done`.
+
+Разрешённые переходы:
+- `available` -> `active`: игрок согласился взять квест.
+- `active` -> `done` или `failed`.
+- `available` -> `done`: игрок выполнил цель до того, как формально взял квест (с той же проверкой цели).
+
+Защита:
+- Квест должен существовать и принадлежать текущей кампании.
+- Если квест уже `done`, возвращается отказ «Квест уже завершён, повторно закрывать его и выдавать награду нельзя.» Для `failed` тоже отказ. Так исключается повторная сдача и двойная награда.
+- При переводе в `done`, если у квеста есть `locationId` и в этой локации есть привязанные `MonsterInstance` с `hpCurrent > 0`, возвращается отказ с числом живых врагов.
+- Обновление условное (`updateMany` по текущему статусу), поэтому параллельный повторный вызов не закроет квест второй раз.
+
+Отказ возвращается результатом `{ ok: false, questId, status, error }`, а не исключением.
+
+**Args**
+
+| Параметр | Тип | Обяз. | Описание |
+|----------|-----|-------|----------|
+| `questId` | string | да | ID квеста из раздела «Квесты» снимка NPC |
+| `status` | `active\|done\|completed\|failed` | да | Новый статус |
+
+**Return**
+
+```ts
+{
+  ok: true,
+  questId: string,
+  title: string,
+  previousStatus: QuestStatus,
+  status: 'active' | 'done' | 'failed',
+  objective: { locationName: string | null, alive: number, dead: number } | null
+}
+// или отказ
+{ ok: false, questId: string, status: QuestStatus | null, error: string }
+```
+
+Награда за квест выдаётся отдельно через `transfer_coins` от NPC игроку и только после успешного перевода в `done`.
 
 ---
 
