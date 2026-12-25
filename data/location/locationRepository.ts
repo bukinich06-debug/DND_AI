@@ -84,6 +84,7 @@ export const locationRepository: ILocationRepository = {
   delete: async (id) => {
     await db.item.updateMany({ where: { locationId: id }, data: { locationId: null } });
     await db.quest.updateMany({ where: { locationId: id }, data: { locationId: null } });
+    await db.monsterInstance.updateMany({ where: { locationId: id }, data: { locationId: null } });
     await db.npcLocation.deleteMany({ where: { locationId: id } });
     await db.locationLink.deleteMany({ where: { OR: [{ fromId: id }, { toId: id }] } });
     await db.player.updateMany({

@@ -232,6 +232,7 @@ model Location {
   linksTo            LocationLink[] @relation("LocationLinkTo")
   worldEvents        WorldEvent[]
   encounters         Encounter[]
+  monsters           MonsterInstance[]
 
   @@map("location")
 }
@@ -339,6 +340,8 @@ model NpcStatBlock {
 model MonsterInstance {
   id                  String   @id @default(cuid())
   campaignId          String
+  /// Локация, в которой находится монстр; после боя он остаётся здесь, в том числе убитым (hpCurrent = 0)
+  locationId          String?
   catalogKey          String
   name                String
   hpMax               Int
@@ -360,8 +363,10 @@ model MonsterInstance {
   conditions          String[] @default([])
 
   campaign     Campaign               @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  location     Location?              @relation(fields: [locationId], references: [id])
   participants EncounterParticipant[]
 
+  @@index([locationId])
   @@map("monster_instance")
 }
 

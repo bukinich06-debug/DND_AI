@@ -1,6 +1,8 @@
 export interface IMonsterInstance {
   id: string;
   campaignId: string;
+  /// Локация монстра; null, если монстр не привязан к локации
+  locationId: string | null;
   catalogKey: string;
   name: string;
   hpMax: number;
@@ -22,8 +24,9 @@ export interface IMonsterInstance {
   conditions: string[];
 }
 
-export type ICreateMonsterInstance = Omit<IMonsterInstance, 'id' | 'conditions'> & {
+export type ICreateMonsterInstance = Omit<IMonsterInstance, 'id' | 'conditions' | 'locationId'> & {
   conditions?: string[];
+  locationId?: string | null;
 };
 
 export type IUpdateMonsterInstance = Partial<Omit<ICreateMonsterInstance, 'campaignId' | 'catalogKey'>>;
@@ -33,6 +36,8 @@ export interface IMonsterInstanceRepository {
   getById: (id: string) => Promise<IMonsterInstance | null>;
   listByCampaignId: (campaignId: string) => Promise<IMonsterInstance[]>;
   listByEncounterId: (encounterId: string) => Promise<IMonsterInstance[]>;
+  /// Все монстры локации, живые и убитые (hpCurrent <= 0)
+  listByLocationId: (locationId: string) => Promise<IMonsterInstance[]>;
   update: (id: string, input: IUpdateMonsterInstance) => Promise<IMonsterInstance>;
   delete: (id: string) => Promise<void>;
 }

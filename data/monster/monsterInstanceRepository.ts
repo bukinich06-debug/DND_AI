@@ -10,6 +10,7 @@ import { db } from '@/data/shared';
 const mapInstance = (row: MonsterInstance): IMonsterInstance => ({
   id: row.id,
   campaignId: row.campaignId,
+  locationId: row.locationId,
   catalogKey: row.catalogKey,
   name: row.name,
   hpMax: row.hpMax,
@@ -36,6 +37,7 @@ export const monsterInstanceRepository: IMonsterInstanceRepository = {
     const row = await db.monsterInstance.create({
       data: {
         campaignId: input.campaignId,
+        locationId: input.locationId ?? null,
         catalogKey: input.catalogKey,
         name: input.name.trim(),
         hpMax: input.hpMax,
@@ -85,10 +87,16 @@ export const monsterInstanceRepository: IMonsterInstanceRepository = {
     return rows.map(mapInstance);
   },
 
+  listByLocationId: async (locationId) => {
+    const rows = await db.monsterInstance.findMany({ where: { locationId }, orderBy: { name: 'asc' } });
+    return rows.map(mapInstance);
+  },
+
   update: async (id, input: IUpdateMonsterInstance) => {
     const row = await db.monsterInstance.update({
       where: { id },
       data: {
+        ...(input.locationId !== undefined ? { locationId: input.locationId } : {}),
         ...(input.name !== undefined ? { name: input.name.trim() } : {}),
         ...(input.hpMax !== undefined ? { hpMax: input.hpMax } : {}),
         ...(input.hpCurrent !== undefined ? { hpCurrent: input.hpCurrent } : {}),

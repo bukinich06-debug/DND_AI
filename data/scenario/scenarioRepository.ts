@@ -6,33 +6,8 @@ import {
   type IImportScenarioResult,
   type IScenario,
 } from '@/domain/scenario';
-import { loadCatalog as loadMonsterCatalog } from '@/domain/monster/catalog/loadCatalog';
+import { getCatalogMonsterByKey } from '@/domain/monster';
 import { db } from '@/data/shared';
-
-/**
- * Заготовленные встречи негде хранить отдельной таблицей, поэтому они записываются
- * в features своей локации: это поле попадает в снимок мастера, и он знает,
- * каких монстров и сколько выставить через start_combat.
- */
-const buildEncounterNotes = (scenario: IScenario) => {
-  const monsterNames = new Map(loadMonsterCatalog().map((entry) => [entry.key, entry.name]));
-  const notes = new Map<string, string[]>();
-  const unplaced: string[] = [];
-
-  for (const encounter of scenario.encounters) {
-    if (!encounter.locationKey) {
-      unplaced.push(encounter.key);
-      continue;
-    }
-    const enemies = encounter.monsters
-      .map((m) => `${m.count} × ${monsterNames.get(m.catalogKey) ?? m.catalogKey}`)
-      .join(', ');
-    const note = `Враги здесь: ${enemies}.`;
-    notes.set(encounter.locationKey, [...(notes.get(encounter.locationKey) ?? []), note]);
-  }
-
-  return { notes, unplaced };
-};
 
 const requireId = (map: Map<string, string>, key: string, what: string) => {
   const id = map.get(key);
@@ -56,7 +31,6 @@ export const createCampaignFromScenario = async (scenario: IScenario): Promise<I
     });
 
     // Локации: родители раньше детей.
-    const encounterNotes = buildEncounterNotes(scenario);
     const locationIds = new Map<string, string>();
     const pending = [...scenario.locations];
     while (pending.length > 0) {
@@ -71,9 +45,7 @@ export const createCampaignFromScenario = async (scenario: IScenario): Promise<I
           name: location.name,
           summary: location.summary,
           description: location.description,
-          features: [location.features, ...(encounterNotes.notes.get(location.key) ?? [])]
-            .filter((part) => part.trim())
-            .join(' '),
+          features: location.features,
           isSecret: location.isSecret,
           tags: location.tags,
         },
@@ -251,14 +223,54 @@ export const createCampaignFromScenario = async (scenario: IScenario): Promise<I
       });
     }
 
-    const placed = scenario.encounters.filter((e) => e.locationKey).map((e) => e.key);
+    // Заготовленные встречи: монстры сразу создаются в своей локации с полным HP.
+    // После боя они остаются там, убитые с hpCurrent = 0.
+    const placed: string[] = [];
+    const unplaced: string[] = [];
+    for (const encounter of scenario.encounters) {
+      if (!encounter.locationKey) {
+        unplaced.push(encounter.key);
+        continue;
+      }
+      const locationId = requireId(locationIds, encounter.locationKey, 'Локация');
+      for (const monster of encounter.monsters) {
+        const entry = getCatalogMonsterByKey(monster.catalogKey);
+        for (let i = 0; i < monster.count; i++) {
+          await tx.monsterInstance.create({
+            data: {
+              campaignId: campaign.id,
+              locationId,
+              catalogKey: monster.catalogKey,
+              name: monster.count > 1 ? `${entry.name} ${i + 1}` : entry.name,
+              hpMax: entry.hpMax,
+              hpCurrent: entry.hpMax,
+              ac: entry.ac,
+              speed: entry.speed,
+              initiativeBonus: entry.initiativeBonus,
+              str: entry.str,
+              dex: entry.dex,
+              con: entry.con,
+              int: entry.int,
+              wis: entry.wis,
+              cha: entry.cha,
+              saveProf: entry.saveProf,
+              resistances: entry.resistances,
+              immunities: entry.immunities,
+              vulnerabilities: entry.vulnerabilities,
+              conditionImmunities: entry.conditionImmunities,
+            },
+          });
+        }
+      }
+      placed.push(encounter.key);
+    }
     if (placed.length > 0) {
       warnings.push(
-        `Встречи (${placed.join(', ')}) записаны в features своих локаций: в базе нет заготовленных боевых сцен, бой начинает мастер через start_combat.`
+        `Встречи (${placed.join(', ')}): монстры созданы в своих локациях с полным HP. Бой с ними начинает мастер через start_combat, используя этих же монстров.`
       );
     }
-    if (encounterNotes.unplaced.length > 0) {
-      warnings.push(`Встречи без locationKey (${encounterNotes.unplaced.join(', ')}) проверены, но не сохранены.`);
+    if (unplaced.length > 0) {
+      warnings.push(`Встречи без locationKey (${unplaced.join(', ')}) проверены, но монстры для них не созданы.`);
     }
 
     return {
