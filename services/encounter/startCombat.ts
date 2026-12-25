@@ -6,7 +6,7 @@ import { monsterInstanceRepository } from '@/data/monster';
 import { npcRepository, npcStatBlockRepository } from '@/data/npc';
 import { playerRepository } from '@/data/player';
 import { rollDice } from '@/services/dice/roll/rollDice';
-import { getCatalogMonsterByKey } from '@/domain/monster';
+import { getCatalogMonsterByKey, type IMonsterInstance } from '@/domain/monster';
 import { abilityMod } from '@/domain/player';
 
 interface IEnemyInput {
@@ -72,42 +72,96 @@ export const startCombat = async (input: IStartCombatInput): Promise<IStartComba
     }
   }
 
+  type TMonsterInstance = IMonsterInstance;
+
   const monsterInstances: Array<{
-    instance: Awaited<ReturnType<typeof monsterInstanceRepository.create>>;
+    instance: TMonsterInstance;
     feetFromPlayer: number;
   }> = [];
-  for (const enemy of input.enemies) {
-    if (enemy.count < 1) throw new Error(`Количество врагов должно быть >= 1 для ключа ${enemy.catalogKey}.`);
 
-    const catalogEntry = getCatalogMonsterByKey(enemy.catalogKey);
-    const feetFromPlayer = enemy.feetFromPlayer ?? 30;
+  const createMonster = async (catalogKey: string, name: string): Promise<TMonsterInstance> => {
+    const catalogEntry = getCatalogMonsterByKey(catalogKey);
+    return monsterInstanceRepository.create({
+      campaignId: input.campaignId,
+      locationId: effectiveLocationId ?? null,
+      catalogKey,
+      name,
+      hpCurrent: catalogEntry.hpMax,
+      hpMax: catalogEntry.hpMax,
+      ac: catalogEntry.ac,
+      speed: catalogEntry.speed,
+      initiativeBonus: catalogEntry.initiativeBonus,
+      str: catalogEntry.str,
+      dex: catalogEntry.dex,
+      con: catalogEntry.con,
+      int: catalogEntry.int,
+      wis: catalogEntry.wis,
+      cha: catalogEntry.cha,
+      saveProf: catalogEntry.saveProf,
+      resistances: catalogEntry.resistances,
+      immunities: catalogEntry.immunities,
+      vulnerabilities: catalogEntry.vulnerabilities,
+      conditionImmunities: catalogEntry.conditionImmunities,
+    });
+  };
 
-    for (let i = 0; i < enemy.count; i++) {
-      const instanceName = enemy.count > 1 ? `${catalogEntry.name} ${i + 1}` : catalogEntry.name;
+  // Монстры, уже привязанные к локации боя (например, расставленные сценарием).
+  const locationMonsters = effectiveLocationId
+    ? (await monsterInstanceRepository.listByLocationId(effectiveLocationId)).filter(
+        (m) => m.campaignId === input.campaignId
+      )
+    : [];
 
-      const instance = await monsterInstanceRepository.create({
-        campaignId: input.campaignId,
-        catalogKey: enemy.catalogKey,
-        name: instanceName,
-        hpCurrent: catalogEntry.hpMax,
-        hpMax: catalogEntry.hpMax,
-        ac: catalogEntry.ac,
-        speed: catalogEntry.speed,
-        initiativeBonus: catalogEntry.initiativeBonus,
-        str: catalogEntry.str,
-        dex: catalogEntry.dex,
-        con: catalogEntry.con,
-        int: catalogEntry.int,
-        wis: catalogEntry.wis,
-        cha: catalogEntry.cha,
-        saveProf: catalogEntry.saveProf,
-        resistances: catalogEntry.resistances,
-        immunities: catalogEntry.immunities,
-        vulnerabilities: catalogEntry.vulnerabilities,
-        conditionImmunities: catalogEntry.conditionImmunities,
-      });
+  if (locationMonsters.length > 0) {
+    const aliveInLocation = locationMonsters.filter((m) => m.hpCurrent > 0);
+    if (aliveInLocation.length === 0) {
+      throw new Error('В этой локации нет живых врагов: все монстры здесь уже убиты. Бой начинать не с кем.');
+    }
 
-      monsterInstances.push({ instance, feetFromPlayer });
+    const used = new Set<string>();
+    for (const enemy of input.enemies) {
+      if (enemy.count < 1) throw new Error(`Количество врагов должно быть >= 1 для ключа ${enemy.catalogKey}.`);
+
+      const catalogEntry = getCatalogMonsterByKey(enemy.catalogKey);
+      const feetFromPlayer = enemy.feetFromPlayer ?? 30;
+      const boundOfType = locationMonsters.filter((m) => m.catalogKey === enemy.catalogKey);
+
+      if (boundOfType.length > 0) {
+        // Берём только существующих живых монстров этого вида, новых не создаём.
+        const aliveOfType = boundOfType.filter((m) => m.hpCurrent > 0 && !used.has(m.id));
+        if (aliveOfType.length === 0) {
+          throw new Error(`В этой локации не осталось живых врагов вида «${catalogEntry.name}»: все они уже убиты.`);
+        }
+        for (const instance of aliveOfType.slice(0, enemy.count)) {
+          used.add(instance.id);
+          monsterInstances.push({ instance, feetFromPlayer });
+        }
+        continue;
+      }
+
+      // Вид, которого в локации не было: создаём новых и привязываем к локации.
+      for (let i = 0; i < enemy.count; i++) {
+        const instanceName = enemy.count > 1 ? `${catalogEntry.name} ${i + 1}` : catalogEntry.name;
+        const instance = await createMonster(enemy.catalogKey, instanceName);
+        monsterInstances.push({ instance, feetFromPlayer });
+      }
+    }
+
+    if (monsterInstances.length === 0) {
+      throw new Error('В этой локации нет живых врагов для боя.');
+    }
+  } else {
+    for (const enemy of input.enemies) {
+      if (enemy.count < 1) throw new Error(`Количество врагов должно быть >= 1 для ключа ${enemy.catalogKey}.`);
+
+      const catalogEntry = getCatalogMonsterByKey(enemy.catalogKey);
+      const feetFromPlayer = enemy.feetFromPlayer ?? 30;
+
+      for (let i = 0; i < enemy.count; i++) {
+        const instanceName = enemy.count > 1 ? `${catalogEntry.name} ${i + 1}` : catalogEntry.name;
+        const instance = await createMonster(enemy.catalogKey, instanceName);
+        monsterInstances.push({ instance, feetFromPlayer });
+      }
     }
   }
 

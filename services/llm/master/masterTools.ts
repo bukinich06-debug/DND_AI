@@ -10,6 +10,7 @@ import { getPlayerLocationTool } from '@/services/llm/tools/getPlayerLocationToo
 import { getPlayerProficienciesTool } from '@/services/llm/tools/getPlayerProficienciesTool';
 import { grantCatalogItemTool } from '@/services/llm/tools/grantCatalogItemTool';
 import { longRestTool } from '@/services/llm/tools/longRestTool';
+import { movePlayerToNeighborTool } from '@/services/llm/tools/movePlayerToNeighborTool';
 import { removePlayerConditionTool } from '@/services/llm/tools/removePlayerConditionTool';
 import { scheduleMeetingTool } from '@/services/llm/tools/scheduleMeetingTool';
 import { searchItemCatalogTool } from '@/services/llm/tools/searchItemCatalogTool';
@@ -40,6 +41,7 @@ export const masterTools: ILlmTool[] = [
   shortRestTool,
   longRestTool,
   getPlayerLocationTool,
+  movePlayerToNeighborTool,
   startTravelTool,
   advanceTravelTool,
   advanceTimeTool,

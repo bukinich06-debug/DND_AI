@@ -1,4 +1,5 @@
 import { TIME_OF_DAY_LABEL } from '@/domain/world-clock';
+import { buildClosedWorldSection } from '@/services/llm/shared/buildClosedWorldSection';
 import type { INpcChatContext } from './loadNpcChatContext';
 
 const formatAboutLabel = (aboutName: string | null, aboutTitle: string | null) => {
@@ -109,7 +110,13 @@ ${formatKnowledge(ctx)}
 ${formatCheckKnowledge(ctx)}
 Это не открытые факты. content в say запрещён, пока в снимке нет текста. Если у записи уже есть content — скажи его, когда проверка уже успешна (см. конец промпта). id, title, dc, skillHint — для поля check. list_npc_knowledge для этого не нужен.
 
-## Социальное давление
+${
+  ctx.closedWorld
+    ? `${buildClosedWorldSection(ctx.closedWorld, 'npc')}
+
+`
+    : ''
+}## Социальное давление
 Читай намерение в речи и действиях, не жди фраз «пытаюсь убедить / обмануть / запугать».
 - Угроза, шантаж, рука на оружии, «скажи или будут проблемы» — intimidation.
 - Лесть, торг, просьба открыть секрет, уговор — persuasion.

@@ -7,6 +7,7 @@ const mapCampaign = (row: Campaign): ICampaign => ({
   id: row.id,
   name: row.name,
   description: row.description,
+  allowWorldExpansion: row.allowWorldExpansion,
   dayIndex: row.dayIndex,
   timeOfDay: row.timeOfDay as TimeOfDay,
 });

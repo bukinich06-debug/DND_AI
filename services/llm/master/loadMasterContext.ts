@@ -6,6 +6,8 @@ import { loadLocationContext, type ILocationContext } from '@/services/location/
 import type { IPlayerTravelState } from '@/domain/player';
 import type { TimeOfDay } from '@/domain/shared';
 import { db } from '@/data/shared';
+import { monsterInstanceRepository } from '@/data/monster';
+import type { IClosedWorld } from '@/services/llm/shared/buildClosedWorldSection';
 
 interface ILoadMasterContextParams {
   campaignId: string;
@@ -35,12 +37,19 @@ export interface IMasterContext {
     isMagical: boolean;
     rarity: string | null;
   }>;
+  /** Монстры текущей локации: живые и убитые (hpCurrent <= 0). */
+  monstersHere: {
+    alive: Array<{ id: string; name: string; catalogKey: string; hpCurrent: number; hpMax: number }>;
+    dead: Array<{ id: string; name: string; catalogKey: string; hpCurrent: number; hpMax: number; status: 'убит' }>;
+  };
   travel: IPlayerTravelState | null;
   clock: {
     dayIndex: number;
     timeOfDay: TimeOfDay;
   };
   npcs: Array<{ name: string; title: string | null; location: string | null; shopSpecialtyKey: string | null }>;
+  /** Списки мира для закрытого сценария; null, если саморасширение включено. */
+  closedWorld: IClosedWorld | null;
   lastEncounterResult: {
     victory: boolean;
     outcome?: 'victory' | 'captured' | 'defeat' | 'fled' | 'abandoned';
@@ -62,9 +71,10 @@ export const loadMasterContext = async ({
   if (!playerId.trim()) throw new Error('playerId обязателен.');
 
   const world = await loadLocationContext({ campaignId, playerId });
-  const [player, itemsHere, loc, campaign, allNpcs, npcLocations, lastEncounter] = await Promise.all([
+  const [player, itemsHere, monstersHere, loc, campaign, allNpcs, npcLocations, lastEncounter] = await Promise.all([
     getPlayer(playerId),
     listItemsByLocation(world.playerHere.id),
+    monsterInstanceRepository.listByLocationId(world.playerHere.id),
     getPlayerLocation({ campaignId, playerId }),
     getCampaign(campaignId),
     db.npc.findMany({ where: { campaignId }, select: { id: true, name: true, title: true, shopSpecialtyKey: true } }),
@@ -132,7 +142,20 @@ export const loadMasterContext = async ({
     }
   }
 
+  let closedWorld: IClosedWorld | null = null;
+  if (!campaign.allowWorldExpansion) {
+    const allLocations = await db.location.findMany({
+      where: { campaignId },
+      select: { name: true, kind: true },
+    });
+    closedWorld = {
+      npcs: allNpcs.map((n) => ({ name: n.name, title: n.title })),
+      locations: allLocations.map((l) => ({ name: l.name, kind: l.kind })),
+    };
+  }
+
   return {
+    closedWorld,
     world,
     player: {
       id: player.id,
@@ -155,6 +178,21 @@ export const loadMasterContext = async ({
       isMagical: item.isMagical,
       rarity: item.rarity,
     })),
+    monstersHere: {
+      alive: monstersHere
+        .filter((m) => m.hpCurrent > 0)
+        .map((m) => ({ id: m.id, name: m.name, catalogKey: m.catalogKey, hpCurrent: m.hpCurrent, hpMax: m.hpMax })),
+      dead: monstersHere
+        .filter((m) => m.hpCurrent <= 0)
+        .map((m) => ({
+          id: m.id,
+          name: m.name,
+          catalogKey: m.catalogKey,
+          hpCurrent: m.hpCurrent,
+          hpMax: m.hpMax,
+          status: 'убит' as const,
+        })),
+    },
     travel: loc.travel,
     clock: {
       dayIndex: campaign.dayIndex,
