@@ -53,6 +53,7 @@ export interface INpcChatTestState {
     personality: string | null;
     appearance: string | null;
     shopSpecialtyKey: string | null;
+    coins: ICoins;
   };
   player: { id: string; name: string; coins: ICoins };
   relation: { score: number; stance: RelationStance; notes: string | null } | null;

@@ -55,7 +55,7 @@ const parseArgs = (args: unknown): IArgs => {
 export const addNpcMemoryTool: ILlmTool = {
   name: 'add_npc_memory',
   description:
-    'Добавляет сжатое воспоминание NPC без смены score. summary должен быть самодостаточным: кто + что + связь со speaker (не «он/кто-то»). Факт о другом NPC — aboutNpcId и playerId null. playerId только если память о поступке/отношении к игроку. kind: episode | fact | favor | grievance | promise. Для комплиментов/оскорблений/помощи/ударов — improve_npc_relation / worsen_npc_relation.',
+    'Добавляет сжатое воспоминание NPC без смены score. summary должен быть самодостаточным: кто + что + связь со speaker (не «он/кто-то»). Факт о другом NPC — aboutNpcId и playerId null. playerId только если память о поступке/отношении к игроку. НЕ вызывай, если тот же факт уже есть в «Воспоминания» или «Открытые знания» (в т.ч. близкий пересказ). НЕ записывай несостоявшиеся или отклонённые действия (предложение чаевых, от которого отказались, и т.п.). kind: episode | fact | favor | grievance | promise. Для комплиментов/оскорблений/помощи/ударов — improve_npc_relation / worsen_npc_relation.',
   parameters: {
     type: 'object',
     properties: {
