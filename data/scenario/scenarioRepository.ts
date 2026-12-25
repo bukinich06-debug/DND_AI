@@ -6,7 +6,33 @@ import {
   type IImportScenarioResult,
   type IScenario,
 } from '@/domain/scenario';
+import { loadCatalog as loadMonsterCatalog } from '@/domain/monster/catalog/loadCatalog';
 import { db } from '@/data/shared';
+
+/**
+ * Заготовленные встречи негде хранить отдельной таблицей, поэтому они записываются
+ * в features своей локации: это поле попадает в снимок мастера, и он знает,
+ * каких монстров и сколько выставить через start_combat.
+ */
+const buildEncounterNotes = (scenario: IScenario) => {
+  const monsterNames = new Map(loadMonsterCatalog().map((entry) => [entry.key, entry.name]));
+  const notes = new Map<string, string[]>();
+  const unplaced: string[] = [];
+
+  for (const encounter of scenario.encounters) {
+    if (!encounter.locationKey) {
+      unplaced.push(encounter.key);
+      continue;
+    }
+    const enemies = encounter.monsters
+      .map((m) => `${m.count} × ${monsterNames.get(m.catalogKey) ?? m.catalogKey}`)
+      .join(', ');
+    const note = `Враги здесь: ${enemies}.`;
+    notes.set(encounter.locationKey, [...(notes.get(encounter.locationKey) ?? []), note]);
+  }
+
+  return { notes, unplaced };
+};
 
 const requireId = (map: Map<string, string>, key: string, what: string) => {
   const id = map.get(key);
@@ -30,6 +56,7 @@ export const createCampaignFromScenario = async (scenario: IScenario): Promise<I
     });
 
     // Локации: родители раньше детей.
+    const encounterNotes = buildEncounterNotes(scenario);
     const locationIds = new Map<string, string>();
     const pending = [...scenario.locations];
     while (pending.length > 0) {
@@ -44,7 +71,9 @@ export const createCampaignFromScenario = async (scenario: IScenario): Promise<I
           name: location.name,
           summary: location.summary,
           description: location.description,
-          features: location.features,
+          features: [location.features, ...(encounterNotes.notes.get(location.key) ?? [])]
+            .filter((part) => part.trim())
+            .join(' '),
           isSecret: location.isSecret,
           tags: location.tags,
         },
@@ -222,10 +251,14 @@ export const createCampaignFromScenario = async (scenario: IScenario): Promise<I
       });
     }
 
-    if (scenario.encounters.length > 0) {
+    const placed = scenario.encounters.filter((e) => e.locationKey).map((e) => e.key);
+    if (placed.length > 0) {
       warnings.push(
-        `Встречи (${scenario.encounters.map((e) => e.key).join(', ')}) проверены, но не сохранены: в базе нет заготовленных боевых сцен, бой начинает мастер через start_combat.`
+        `Встречи (${placed.join(', ')}) записаны в features своих локаций: в базе нет заготовленных боевых сцен, бой начинает мастер через start_combat.`
       );
+    }
+    if (encounterNotes.unplaced.length > 0) {
+      warnings.push(`Встречи без locationKey (${encounterNotes.unplaced.join(', ')}) проверены, но не сохранены.`);
     }
 
     return {

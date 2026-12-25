@@ -40,7 +40,7 @@ Tools для агента Мастера. Контекст (`IToolContext`): в�
 
 ### Мастер (`masterTools.ts`)
 
-Рефери заявки игрока. HTTP: `POST /api/test/master`. Нет `move_player`, нет spawn предметов, нет mention-hooks.
+Рефери заявки игрока. HTTP: `POST /api/test/master`. `move_player` только в соседнюю существующую локацию (родитель, ребёнок, связанная переходом в 0 дней). Нет spawn предметов, нет mention-hooks.
 
 **Открытие магазина:** NPC-торговцы открывают магазин через JSON-поле `openShop: { specialtyKey: "..." }` в своём ответе. Это **не tool** — NPC сам возвращает поле в JSON когда игрок хочет посмотреть товары.
 
