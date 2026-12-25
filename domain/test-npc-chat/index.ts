@@ -7,6 +7,7 @@ export {
   TEST_NPC_ID,
   TEST_PLAYER_ID,
 } from './constants';
+export { buildNpcFields } from './helpers/buildNpcFields';
 export { getCreatedAt } from './helpers/getCreatedAt';
 export { getPresetById, loadPresets } from './loadPresets';
 export type {

@@ -16,7 +16,20 @@ const PRESET_FIELDS = [
   'knowledge',
   'memories',
 ];
-const NPC_FIELDS = ['name', 'role', 'appearance', 'personality', 'speech', 'habits', 'attitude', 'shopSpecialtyKey'];
+const NPC_FIELDS = [
+  'name',
+  'role',
+  'appearance',
+  'personality',
+  'speech',
+  'habits',
+  'attitude',
+  'shopSpecialtyKey',
+  'voiceReference',
+  'sampleReplies',
+  'currentConcern',
+  'biases',
+];
 const KNOWLEDGE_FIELDS = ['title', 'content', 'reveal', 'skillHint', 'dc'];
 const MEMORY_FIELDS = ['summary', 'kind', 'importance', 'aboutPlayer'];
 
@@ -38,6 +51,18 @@ const assertText = (value: unknown, where: string): string => {
   return value.trim();
 };
 
+const assertOptionalText = (value: unknown, where: string): string | undefined => {
+  if (value === undefined) return undefined;
+  return assertText(value, where);
+};
+
+const assertSampleReplies = (value: unknown, where: string): string[] | undefined => {
+  if (value === undefined) return undefined;
+  const list = assertList(value, where);
+  if (list.length < 2 || list.length > 3) throw new Error(`${where}: нужно 2–3 короткие реплики.`);
+  return list.map((item, index) => assertText(item, `${where}[${index}]`));
+};
+
 const assertInt = (value: unknown, where: string, min: number, max: number): number => {
   if (typeof value !== 'number' || !Number.isInteger(value) || value < min || value > max)
     throw new Error(`${where}: целое от ${min} до ${max}.`);
@@ -50,6 +75,11 @@ const validateNpc = (raw: unknown, where: string): INpcChatPreset['npc'] => {
     row.shopSpecialtyKey === null ? null : assertText(row.shopSpecialtyKey, `${where}.shopSpecialtyKey`);
   if (shopSpecialtyKey) getSpecialtyByKey(shopSpecialtyKey);
 
+  const voiceReference = assertOptionalText(row.voiceReference, `${where}.voiceReference`);
+  const sampleReplies = assertSampleReplies(row.sampleReplies, `${where}.sampleReplies`);
+  const currentConcern = assertOptionalText(row.currentConcern, `${where}.currentConcern`);
+  const biases = assertOptionalText(row.biases, `${where}.biases`);
+
   return {
     name: assertText(row.name, `${where}.name`),
     role: assertText(row.role, `${where}.role`),
@@ -59,6 +89,10 @@ const validateNpc = (raw: unknown, where: string): INpcChatPreset['npc'] => {
     habits: assertText(row.habits, `${where}.habits`),
     attitude: assertText(row.attitude, `${where}.attitude`),
     shopSpecialtyKey,
+    ...(voiceReference ? { voiceReference } : {}),
+    ...(sampleReplies ? { sampleReplies } : {}),
+    ...(currentConcern ? { currentConcern } : {}),
+    ...(biases ? { biases } : {}),
   };
 };
 

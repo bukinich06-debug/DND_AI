@@ -1,5 +1,7 @@
+import branArmorer from './data/branArmorer.json';
 import friendlyInnkeeper from './data/friendlyInnkeeper.json';
 import hostileBandit from './data/hostileBandit.json';
+import martaInnkeeper from './data/martaInnkeeper.json';
 import secretMerchant from './data/secretMerchant.json';
 import suspiciousGuard from './data/suspiciousGuard.json';
 import type { INpcChatPreset } from './types';
@@ -10,6 +12,8 @@ const FILES: Array<{ fileName: string; raw: unknown }> = [
   { fileName: 'suspiciousGuard.json', raw: suspiciousGuard },
   { fileName: 'secretMerchant.json', raw: secretMerchant },
   { fileName: 'hostileBandit.json', raw: hostileBandit },
+  { fileName: 'martaInnkeeper.json', raw: martaInnkeeper },
+  { fileName: 'branArmorer.json', raw: branArmorer },
 ];
 
 let cache: INpcChatPreset[] | null = null;

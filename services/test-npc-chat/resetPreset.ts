@@ -3,6 +3,7 @@
 import { clearTestState, ensureTestFixture } from '@/data/test-npc-chat';
 import { isDevToolsEnabled } from '@/domain/shared';
 import {
+  buildNpcFields,
   getPresetById,
   TEST_CAMPAIGN_ID,
   TEST_NPC_ID,
@@ -28,8 +29,8 @@ export const resetPreset = async (presetId: string): Promise<INpcChatResetResult
   await ensureTestFixture();
   await clearTestState();
 
-  const { role, ...npc } = preset.npc;
-  await updateNpc(ids.npcId, { ...npc, title: role, dmNotes: `Тестовый NPC: пресет «${preset.id}».` });
+  const npc = buildNpcFields(preset.npc);
+  await updateNpc(ids.npcId, { ...npc, dmNotes: `Тестовый NPC: пресет «${preset.id}».` });
   await setNpcRelation({ npcId: ids.npcId, playerId: ids.playerId, score: preset.initialRelation, note: null });
 
   for (const knowledge of preset.knowledge) {
