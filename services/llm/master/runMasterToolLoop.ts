@@ -96,5 +96,34 @@ export const runMasterToolLoop = async ({
     }
   }
 
+  // Лимит раундов исчерпан, но tools уже что-то сделали (например, move_player записал переход в БД).
+  // Не отдаём игроку ошибку: один финальный шаг без tools, чтобы мастер описал уже выполненные действия.
+  if (toolCalls.some((call) => call.ok)) {
+    history.push({
+      role: 'user',
+      content:
+        'Лимит вызовов tools исчерпан, больше tools вызывать нельзя. По уже полученным результатам tools верни финальный JSON-ответ мастера: {"verdict":"...","say":"..."}. Опиши то, что уже произошло. Если бой ещё не начат через успешный start_combat, не используй verdict defer_combat.',
+    });
+    try {
+      const final = await sendLlmChat({ messages: history, temperature: 0.3 });
+      const content = typeof final.content === 'string' ? final.content.trim() : '';
+      if (content && (!final.tool_calls || final.tool_calls.length === 0)) {
+        const reply = parseMasterReply(content);
+        return { ...reply, toolCalls };
+      }
+    } catch {
+      // Ниже запасной ответ по уже выполненным действиям.
+    }
+
+    const moved = [...toolCalls].reverse().find((call) => call.name === 'move_player' && call.ok);
+    const to = moved && moved.result && typeof moved.result === 'object' ? (moved.result as { to?: unknown }).to : null;
+    return {
+      verdict: 'partial',
+      say: typeof to === 'string' && to.trim() ? 'Ты переходишь: ' + to.trim() + '.' : 'Действие выполнено частично.',
+      check: null,
+      toolCalls,
+    };
+  }
+
   throw new Error('Превышен лимит вызовов tools за один ответ мастера.');
 };

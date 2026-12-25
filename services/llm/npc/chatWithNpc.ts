@@ -89,6 +89,7 @@ export const chatWithNpc = async (input: IChatWithNpcParams): Promise<IChatWithN
       playerId: input.playerId,
       passedCheck,
     },
+    npcName: chatCtx.npc.name,
   });
 
   let out = outcome && reply.check ? { ...reply, check: null } : reply;

@@ -387,8 +387,6 @@ export const resolvePlayerAttackTool: ILlmTool = {
       });
 
       if (ctx.encounterId) {
-        await checkEncounterEnd({ encounterId: ctx.encounterId });
-
         const effects: string[] = [];
         if (targetHidden) effects.push('цель скрыта');
         if (applied.deathSaveFailuresAdded > 0) effects.push(`провалы спасброска +${applied.deathSaveFailuresAdded}`);
@@ -432,6 +430,9 @@ export const resolvePlayerAttackTool: ILlmTool = {
           message: formatAttackMessage(attackMeta),
           meta: attackMeta,
         });
+
+        // Итог боя («Победа!») пишем только после строки удара и выбывания цели.
+        await checkEncounterEnd({ encounterId: ctx.encounterId });
       }
 
       return {
