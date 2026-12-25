@@ -17,6 +17,14 @@ export interface INpcChatPreset {
     habits: string;
     attitude: string;
     shopSpecialtyKey: string | null;
+    /** Ориентир по манере речи и темпу (тон и ритм, без цитат и отсылок). */
+    voiceReference?: string;
+    /** 2–3 коротких примера живых реплик NPC. */
+    sampleReplies?: string[];
+    /** Сиюминутная бытовая забота прямо сейчас. */
+    currentConcern?: string;
+    /** Личные симпатии, неприязни и предвзятости. */
+    biases?: string;
   };
   knowledge: Array<{
     title: string;
