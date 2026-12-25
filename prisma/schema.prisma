@@ -122,6 +122,8 @@ model Campaign {
   id               String            @id @default(cuid())
   name             String
   description      String?
+  /// Разрешено ли саморасширение мира: пост-хуки создают новых NPC и локации из упоминаний
+  allowWorldExpansion Boolean        @default(true)
   dayIndex         Int               @default(1)
   timeOfDay        TimeOfDay         @default(morning)
   players          Player[]

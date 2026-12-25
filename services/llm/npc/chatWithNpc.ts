@@ -94,15 +94,18 @@ export const chatWithNpc = async (input: IChatWithNpcParams): Promise<IChatWithN
   let out = outcome && reply.check ? { ...reply, check: null } : reply;
   if (!outcome && out.check) out = { ...out, say: '', do: null };
 
+  // Закрытый мир (ваншот): пост-хуки упоминаний не запускаются, новые NPC и локации не создаются.
+  const hooks = chatCtx.allowWorldExpansion ? NPC_HOOKS : [];
+
   const turnId = createTurn(
     chatKey,
-    NPC_HOOKS.map((h) => h.name)
+    hooks.map((h) => h.name)
   );
 
   runAfterAgent({
     chatKey,
     turnId,
-    hooks: NPC_HOOKS,
+    hooks,
     ctx: {
       campaignId: input.campaignId,
       npcId: input.npcId,

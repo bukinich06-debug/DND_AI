@@ -1,0 +1,1 @@
+export { createCampaignFromScenario } from './scenarioRepository';

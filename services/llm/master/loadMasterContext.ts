@@ -6,6 +6,7 @@ import { loadLocationContext, type ILocationContext } from '@/services/location/
 import type { IPlayerTravelState } from '@/domain/player';
 import type { TimeOfDay } from '@/domain/shared';
 import { db } from '@/data/shared';
+import type { IClosedWorld } from '@/services/llm/shared/buildClosedWorldSection';
 
 interface ILoadMasterContextParams {
   campaignId: string;
@@ -41,6 +42,8 @@ export interface IMasterContext {
     timeOfDay: TimeOfDay;
   };
   npcs: Array<{ name: string; title: string | null; location: string | null; shopSpecialtyKey: string | null }>;
+  /** Списки мира для закрытого сценария; null, если саморасширение включено. */
+  closedWorld: IClosedWorld | null;
   lastEncounterResult: {
     victory: boolean;
     outcome?: 'victory' | 'captured' | 'defeat' | 'fled' | 'abandoned';
@@ -132,7 +135,20 @@ export const loadMasterContext = async ({
     }
   }
 
+  let closedWorld: IClosedWorld | null = null;
+  if (!campaign.allowWorldExpansion) {
+    const allLocations = await db.location.findMany({
+      where: { campaignId },
+      select: { name: true, kind: true },
+    });
+    closedWorld = {
+      npcs: allNpcs.map((n) => ({ name: n.name, title: n.title })),
+      locations: allLocations.map((l) => ({ name: l.name, kind: l.kind })),
+    };
+  }
+
   return {
+    closedWorld,
     world,
     player: {
       id: player.id,

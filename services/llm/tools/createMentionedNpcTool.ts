@@ -4,6 +4,7 @@ import { createNpc } from '@/services/npc/crud/createNpc';
 import { getNpc } from '@/services/npc/crud/getNpc';
 import { setNpcLocation } from '@/services/npc/crud/setNpcLocation';
 import { createNpcMemoryForAgent } from '@/services/npc/memory/createNpcMemoryForAgent';
+import { assertWorldExpansionAllowed } from '@/services/llm/hooks/helpers/assertWorldExpansionAllowed';
 import type { ILlmTool, IToolContext } from './types';
 
 interface IArgs {
@@ -94,6 +95,7 @@ export const createMentionedNpcTool: ILlmTool = {
   },
   execute: async (args: unknown, ctx: IToolContext) => {
     const parsed = parseArgs(args);
+    await assertWorldExpansionAllowed(ctx.campaignId, 'npc');
     const speakerId = ctx.npcId?.trim() || '';
     const locationId = ctx.locationId?.trim() || '';
 

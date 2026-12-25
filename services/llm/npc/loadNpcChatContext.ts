@@ -2,6 +2,9 @@ import { npcRepository } from '@/data/npc';
 import type { RelationStance } from '@/domain/npc';
 import { KnowledgeReveal, type TimeOfDay } from '@/domain/shared';
 import { getCampaign } from '@/services/campaign/crud/getCampaign';
+import { listLocationsByCampaign } from '@/services/location/crud/listLocationsByCampaign';
+import { listNpcsByCampaign } from '@/services/npc/crud/listNpcsByCampaign';
+import type { IClosedWorld } from '@/services/llm/shared/buildClosedWorldSection';
 import { listNpcAcquaintancesDetailed } from '@/services/npc/acquaintance/listNpcAcquaintancesDetailed';
 import { getNpc } from '@/services/npc/crud/getNpc';
 import { listNpcKnowledgeForAgent } from '@/services/npc/knowledge/listNpcKnowledgeForAgent';
@@ -76,6 +79,9 @@ export interface INpcChatContext {
     timeOfDay: TimeOfDay;
   };
   arrivalTitle: string | null;
+  allowWorldExpansion: boolean;
+  /** Списки мира для закрытого сценария; null, если саморасширение включено. */
+  closedWorld: IClosedWorld | null;
 }
 
 export const loadNpcChatContext = async ({
@@ -158,7 +164,22 @@ export const loadNpcChatContext = async ({
     content: typeof k.content === 'string' && k.content.trim() ? k.content : null,
   }));
 
+  let closedWorld: IClosedWorld | null = null;
+  if (!campaign.allowWorldExpansion) {
+    const [allNpcs, allLocations] = await Promise.all([
+      listNpcsByCampaign(campaignId),
+      listLocationsByCampaign(campaignId),
+    ]);
+    closedWorld = {
+      npcs: allNpcs.map((n) => ({ name: n.name, title: n.title })),
+      // Секретные места не раскрываем NPC через общий список.
+      locations: allLocations.filter((l) => !l.isSecret).map((l) => ({ name: l.name, kind: l.kind })),
+    };
+  }
+
   return {
+    allowWorldExpansion: campaign.allowWorldExpansion,
+    closedWorld,
     npc: {
       id: npc.id,
       name: npc.name,

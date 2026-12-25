@@ -3,6 +3,7 @@ import { resolveMentionParentId } from '@/domain/location';
 import { createLocation } from '@/services/location/crud/createLocation';
 import { loadMentionAnchor } from '@/services/location/helpers/loadMentionAnchor';
 import { ensureLocationLink } from '@/services/location-link/crud/ensureLocationLink';
+import { assertWorldExpansionAllowed } from '@/services/llm/hooks/helpers/assertWorldExpansionAllowed';
 import type { ILlmTool, IToolContext } from './types';
 
 const kinds = new Set<string>(Object.values(LocationKind));
@@ -102,6 +103,7 @@ export const createMentionedLocationTool: ILlmTool = {
   },
   execute: async (args: unknown, ctx: IToolContext) => {
     const parsed = parseArgs(args);
+    await assertWorldExpansionAllowed(ctx.campaignId, 'location');
     const speakerId = ctx.npcId?.trim();
     const { byId, anchor } = await loadMentionAnchor({
       campaignId: ctx.campaignId,

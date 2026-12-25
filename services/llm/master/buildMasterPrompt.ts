@@ -1,4 +1,5 @@
 import { TIME_OF_DAY_LABEL } from '@/domain/world-clock';
+import { buildClosedWorldSection } from '@/services/llm/shared/buildClosedWorldSection';
 import type { IMasterContext } from './loadMasterContext';
 
 export const buildMasterPrompt = (ctx: IMasterContext) => {
@@ -32,6 +33,7 @@ export const buildMasterPrompt = (ctx: IMasterContext) => {
   };
 
   const npcSection = npcLines.length > 0 ? `\n\nNPC кампании:\n${npcLines.join('\n')}` : '';
+  const closedWorldSection = ctx.closedWorld ? `\n\n${buildClosedWorldSection(ctx.closedWorld, 'master')}` : '';
 
   return `Ты мастер-рефери D&D. Игрок: ${ctx.world.player.name}. Ты не NPC и не ведёшь бой. Осмотр места — твой ход.
 
@@ -39,7 +41,7 @@ export const buildMasterPrompt = (ctx: IMasterContext) => {
 Не подтверждай предмет, секрет, урон, деньги, перемещение, пока tool не вернул успех.
 
 playerId: ${ctx.world.player.id}
-Сейчас: день ${ctx.clock.dayIndex}, ${TIME_OF_DAY_LABEL[ctx.clock.timeOfDay]} (${ctx.clock.timeOfDay}).${npcSection}
+Сейчас: день ${ctx.clock.dayIndex}, ${TIME_OF_DAY_LABEL[ctx.clock.timeOfDay]} (${ctx.clock.timeOfDay}).${npcSection}${closedWorldSection}
 
 ## Политика
 - Обычное действие без нового объекта в мире (сесть, опереться, достать СВОЙ предмет) — разрешай.

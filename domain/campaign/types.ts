@@ -4,6 +4,7 @@ export interface ICampaign {
   id: string;
   name: string;
   description: string | null;
+  allowWorldExpansion: boolean;
   dayIndex: number;
   timeOfDay: TimeOfDay;
 }
