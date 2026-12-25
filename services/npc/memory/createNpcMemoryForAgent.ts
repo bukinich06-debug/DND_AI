@@ -3,6 +3,8 @@
 import { npcRepository } from '@/data/npc';
 import type { ICreateNpcMemory } from '@/domain/npc';
 import { createNpcMemory } from '@/services/npc/memory/createNpcMemory';
+import { isSimilarMemorySummary } from '@/services/npc/memory/helpers/isSimilarMemorySummary';
+import { listNpcMemories } from '@/services/npc/memory/listNpcMemories';
 
 export const createNpcMemoryForAgent = async (input: ICreateNpcMemory, campaignId: string) => {
   const npc = await npcRepository.getById(input.npcId);
@@ -15,6 +17,10 @@ export const createNpcMemoryForAgent = async (input: ICreateNpcMemory, campaignI
     if (!about) throw new Error('Субъект воспоминания не найден.');
     if (about.campaignId !== campaignId) throw new Error('Субъект воспоминания из другой кампании.');
   }
+
+  const existing = await listNpcMemories(input.npcId);
+  const duplicate = existing.find((item) => isSimilarMemorySummary(item.summary, input.summary));
+  if (duplicate) return duplicate;
 
   return createNpcMemory(input);
 };

@@ -69,22 +69,23 @@ const stubNotes = (ctx: IToolContext) => {
 export const createMentionedNpcTool: ILlmTool = {
   name: 'create_mentioned_npc',
   description:
-    'Создаёт stub NPC из упоминания. Если есть speaker (ctx.npcId) — связывает двусторонним acquaintance. Если есть ctx.locationId — сажает NPC в эту локацию. Только для нового человека: сначала search_npc; уточнение известного — update_mentioned_npc. Без личного имени: title=роль, provisional name. appearance/personality/speech/habits можно опустить — подставится «неизвестно». dmNotes проставляется автоматически.',
+    'Создаёт stub NPC из упоминания. Если есть speaker (ctx.npcId) — связывает двусторонним acquaintance. Если есть ctx.locationId — сажает NPC в эту локацию. Только для нового человека с личным именем или явной родственной связью: сначала search_npc; уточнение известного — update_mentioned_npc. Безымянные фоновые роли (мельник, купец, стражник), упомянутые вскользь — не создавай. Без личного имени при родстве: title=роль, name=только роль (не «Роль Speaker»). appearance/personality/speech/habits можно опустить — подставится «неизвестно». dmNotes проставляется автоматически. memory не пиши, если тот же факт уже есть у speaker.',
   parameters: {
     type: 'object',
     properties: {
       name: {
         type: 'string',
-        description: 'Личное имя или provisional «Роль Speaker», если имени ещё нет',
+        description: 'Личное имя или только роль при родстве без имени (например «Муж»). Не склеивай с именем speaker',
       },
       appearance: { type: 'string', description: 'Внешность; если неизвестно — опусти' },
       personality: { type: 'string', description: 'Характер; если неизвестно — опусти' },
       speech: { type: 'string', description: 'Манера речи; если неизвестно — опусти' },
       habits: { type: 'string', description: 'Привычки; если неизвестно — опусти' },
-      title: { type: 'string', description: 'Титул / роль (муж, сестра, хозяин, бармен…)' },
+      title: { type: 'string', description: 'Титул / роль (муж, сестра, хозяин…)' },
       memory: {
         type: 'string',
-        description: 'Факт о нём для памяти speaker: с именем/ролью в тексте (не «он»). Только если есть speaker.',
+        description:
+          'Новый факт о нём для памяти speaker: с именем/ролью в тексте (не «он»). Только если есть speaker и факт ещё не записан в memories/knowledge.',
       },
       note: { type: 'string', description: 'Как speaker его знает (роль + якорь). Только если есть speaker.' },
     },
