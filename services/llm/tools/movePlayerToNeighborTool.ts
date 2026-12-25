@@ -1,5 +1,6 @@
 import { locationRepository } from '@/data/location';
 import { locationLinkRepository } from '@/data/location-link';
+import { monsterInstanceRepository } from '@/data/monster';
 import { playerRepository } from '@/data/player';
 import { db } from '@/data/shared';
 import { movePlayer } from '@/services/player/location/movePlayer';
@@ -25,7 +26,7 @@ const parseArgs = (args: unknown): IArgs => {
 export const movePlayerToNeighborTool: ILlmTool = {
   name: 'move_player',
   description:
-    'Перемещает игрока в уже существующую соседнюю локацию, когда он сам заявляет, что идёт, входит, выходит, спускается или поднимается туда (например «спускаюсь в погреб»). Соседняя — родительская локация, дочерняя (из children снимка) или связанная переходом. Не создаёт места. Не для «вокруг», «рядом», «снаружи», осмотра. Дальние дороги на дни — start_travel.',
+    'Перемещает игрока в уже существующую соседнюю локацию, когда он сам заявляет, что идёт, входит, выходит, спускается или поднимается туда (например «спускаюсь в погреб»). Соседняя — родительская локация, дочерняя (из children снимка) или связанная переходом. Не создаёт места. Не для «вокруг», «рядом», «снаружи», осмотра. Дальние дороги на дни — start_travel. В ответе monstersHere — живые и убитые монстры новой локации: по нему решай, начинать ли бой.',
   parameters: {
     type: 'object',
     properties: {
@@ -86,6 +87,26 @@ export const movePlayerToNeighborTool: ILlmTool = {
       locationId: destination.id,
     });
 
-    return { moved: true, from: current.name, to: destination.name, location: moved };
+    // Монстры новой локации: снимок мастера собран до перемещения и описывает прежнюю локацию.
+    const monsters = (await monsterInstanceRepository.listByLocationId(destination.id)).filter(
+      (m) => m.campaignId === ctx.campaignId
+    );
+    const monstersHere = {
+      alive: monsters
+        .filter((m) => m.hpCurrent > 0)
+        .map((m) => ({ id: m.id, name: m.name, catalogKey: m.catalogKey, hpCurrent: m.hpCurrent, hpMax: m.hpMax })),
+      dead: monsters
+        .filter((m) => m.hpCurrent <= 0)
+        .map((m) => ({
+          id: m.id,
+          name: m.name,
+          catalogKey: m.catalogKey,
+          hpCurrent: m.hpCurrent,
+          hpMax: m.hpMax,
+          status: 'убит' as const,
+        })),
+    };
+
+    return { moved: true, from: current.name, to: destination.name, location: moved, monstersHere };
   },
 };

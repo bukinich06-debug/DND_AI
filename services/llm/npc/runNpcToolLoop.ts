@@ -2,6 +2,7 @@ import { sendLlmChat, type ILlmMessage, type ILlmToolCall } from '@/services/llm
 import { toOpenAiCompatibleTool } from '@/services/llm/tools/toOpenAiCompatibleTool';
 import type { IToolContext } from '@/services/llm/tools/types';
 import { npcToolByName, npcTools } from './npcTools';
+import { normalizeNpcHistory } from './normalizeNpcHistory';
 import { parseNpcReply, type INpcReply } from './parseNpcReply';
 
 const MAX_ROUNDS = 5;
@@ -19,6 +20,8 @@ interface IRunNpcToolLoopParams {
   messages: Array<{ role: 'user' | 'assistant'; content: string }>;
   ctx: IToolContext;
   forbiddenTools?: string[];
+  /** Имя NPC: нужно, чтобы вернуть его прошлые реплики из формата UI в JSON. */
+  npcName?: string | null;
 }
 
 interface IRunNpcToolLoopResult extends INpcReply {
@@ -58,13 +61,14 @@ export const runNpcToolLoop = async ({
   messages,
   ctx,
   forbiddenTools,
+  npcName,
 }: IRunNpcToolLoopParams): Promise<IRunNpcToolLoopResult> => {
   const forbidden = new Set(forbiddenTools ?? []);
   const allowedTools = npcTools.filter((tool) => !forbidden.has(tool.name));
   const openAiTools = allowedTools.map(toOpenAiCompatibleTool);
   const history: ILlmMessage[] = [
     { role: 'system', content: system },
-    ...messages.map((m) => ({ role: m.role, content: m.content })),
+    ...normalizeNpcHistory(messages, npcName).map((m) => ({ role: m.role, content: m.content })),
   ];
   const toolCalls: IToolCallLog[] = [];
 
@@ -75,7 +79,7 @@ export const runNpcToolLoop = async ({
     if (!calls || calls.length === 0) {
       const content = typeof assistant.content === 'string' ? assistant.content.trim() : '';
       if (!content) throw new Error('Пустой ответ LLM.');
-      const reply = parseNpcReply(content);
+      const reply = parseNpcReply(content, npcName);
       return { ...reply, toolCalls };
     }
 

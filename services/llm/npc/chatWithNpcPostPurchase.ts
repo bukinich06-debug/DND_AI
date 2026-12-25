@@ -86,6 +86,7 @@ export const chatWithNpcPostPurchase = async (
       npcId: input.npcId,
       playerId: input.playerId,
     },
+    npcName: chatCtx.npc.name,
     forbiddenTools: ['transfer_coins', 'get_coins'],
   });
 
