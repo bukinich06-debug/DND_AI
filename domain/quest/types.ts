@@ -6,11 +6,14 @@ export interface IQuest {
   title: string;
   description: string;
   status: QuestStatus;
+  /** Короткий ключ этапа прохождения, например poisoned или bait_placed. */
+  progress: string | null;
   locationId: string | null;
 }
 
-export type ICreateQuest = Omit<IQuest, 'id' | 'status'> & {
+export type ICreateQuest = Omit<IQuest, 'id' | 'status' | 'progress'> & {
   status?: QuestStatus;
+  progress?: string | null;
 };
 
 export type IUpdateQuest = Partial<Omit<ICreateQuest, 'campaignId'>>;

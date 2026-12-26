@@ -9,6 +9,7 @@ const mapQuest = (row: Quest): IQuest => ({
   title: row.title,
   description: row.description,
   status: row.status as QuestStatus,
+  progress: row.progress,
   locationId: row.locationId,
 });
 
@@ -20,6 +21,7 @@ export const questRepository: IQuestRepository = {
         title: input.title.trim(),
         description: input.description.trim(),
         status: input.status ?? 'available',
+        progress: input.progress?.trim() || null,
         locationId: input.locationId ?? null,
       },
     });
@@ -44,6 +46,7 @@ export const questRepository: IQuestRepository = {
         ...(input.title !== undefined ? { title: input.title.trim() } : {}),
         ...(input.description !== undefined ? { description: input.description.trim() } : {}),
         ...(input.status !== undefined ? { status: input.status } : {}),
+        ...(input.progress !== undefined ? { progress: input.progress?.trim() || null } : {}),
         ...(input.locationId !== undefined ? { locationId: input.locationId } : {}),
       },
     });

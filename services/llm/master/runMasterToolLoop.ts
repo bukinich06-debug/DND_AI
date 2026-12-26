@@ -2,6 +2,7 @@ import { sendLlmChat, type ILlmMessage, type ILlmToolCall } from '@/services/llm
 import { toOpenAiCompatibleTool } from '@/services/llm/tools/toOpenAiCompatibleTool';
 import type { IToolContext } from '@/services/llm/tools/types';
 import { masterToolByName, masterTools } from './masterTools';
+import { normalizeMasterHistory } from './normalizeMasterHistory';
 import { parseMasterReply, type IMasterReply } from './parseMasterReply';
 
 const MAX_ROUNDS = 5;
@@ -64,7 +65,7 @@ export const runMasterToolLoop = async ({
   const openAiTools = allowedTools.map(toOpenAiCompatibleTool);
   const history: ILlmMessage[] = [
     { role: 'system', content: system },
-    ...messages.map((m) => ({ role: m.role, content: m.content })),
+    ...normalizeMasterHistory(messages).map((m) => ({ role: m.role, content: m.content })),
   ];
   const toolCalls: IToolCallLog[] = [];
 

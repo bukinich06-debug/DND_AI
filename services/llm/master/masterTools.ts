@@ -1,8 +1,8 @@
 import { addPlayerConditionTool } from '@/services/llm/tools/addPlayerConditionTool';
+import { advanceQuestProgressTool } from '@/services/llm/tools/advanceQuestProgressTool';
 import { advanceTimeTool } from '@/services/llm/tools/advanceTimeTool';
 import { advanceTravelTool } from '@/services/llm/tools/advanceTravelTool';
 import { consumePlayerItemTool } from '@/services/llm/tools/consumePlayerItemTool';
-import { defeatLocationMonstersTool } from '@/services/llm/tools/defeatLocationMonstersTool';
 import { applyPlayerHpTool } from '@/services/llm/tools/applyPlayerHpTool';
 import { dropItemTool } from '@/services/llm/tools/dropItemTool';
 import { equipItemTool } from '@/services/llm/tools/equipItemTool';
@@ -32,7 +32,7 @@ export const masterTools: ILlmTool[] = [
   takeItemTool,
   dropItemTool,
   consumePlayerItemTool,
-  defeatLocationMonstersTool,
+  advanceQuestProgressTool,
   grantCatalogItemTool,
   equipItemTool,
   unequipItemTool,
