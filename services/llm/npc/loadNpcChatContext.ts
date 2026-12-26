@@ -1,3 +1,4 @@
+import { itemRepository } from '@/data/item';
 import { monsterInstanceRepository } from '@/data/monster';
 import { npcRepository } from '@/data/npc';
 import { db } from '@/data/shared';
@@ -104,6 +105,8 @@ export interface INpcChatContext {
   npcCoinsCp: number;
   /** Квесты кампании, связанные с этим NPC через QuestNpc. */
   quests: INpcQuestContext[];
+  /** Предметы в инвентаре этого NPC: их он может отдать игроку через give_item_to_player. */
+  inventory: Array<{ id: string; name: string; catalogKey: string | null; quantity: number; description: string }>;
   allowWorldExpansion: boolean;
   /** Списки мира для закрытого сценария; null, если саморасширение включено. */
   closedWorld: IClosedWorld | null;
@@ -211,6 +214,14 @@ export const loadNpcChatContext = async ({
   }
   const quests = [...questById.values()];
 
+  const inventory = (await itemRepository.listByOwnerId({ kind: 'npc', id: npcId })).map((item) => ({
+    id: item.id,
+    name: item.name,
+    catalogKey: item.catalogKey,
+    quantity: item.quantity,
+    description: item.description,
+  }));
+
   const acquaintances = await listNpcAcquaintancesDetailed(npcId);
 
   const openKnowledge = await listNpcKnowledgeForAgent(npcId, {
@@ -285,5 +296,6 @@ export const loadNpcChatContext = async ({
     arrivalTitle: arrivalTitle?.trim() || null,
     npcCoinsCp: npc.coinsCp,
     quests,
+    inventory,
   };
 };

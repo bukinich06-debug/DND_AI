@@ -1,5 +1,6 @@
 import { addNpcMemoryTool } from '@/services/llm/tools/addNpcMemoryTool';
 import { addPlayerConditionTool } from '@/services/llm/tools/addPlayerConditionTool';
+import { giveNpcItemToPlayerTool } from '@/services/llm/tools/giveNpcItemToPlayerTool';
 import { getCoinsTool } from '@/services/llm/tools/getCoinsTool';
 import { getNpcKnowledgeTool } from '@/services/llm/tools/getNpcKnowledgeTool';
 import { getNpcRelationTool } from '@/services/llm/tools/getNpcRelationTool';
@@ -19,6 +20,7 @@ import { worsenNpcRelationTool } from '@/services/llm/tools/worsenNpcRelationToo
 export const npcTools: ILlmTool[] = [
   getCoinsTool,
   transferCoinsTool,
+  giveNpcItemToPlayerTool,
   searchPlayerItemsTool,
   getPlayerProficienciesTool,
   getPlayerConditionsTool,

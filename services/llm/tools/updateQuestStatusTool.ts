@@ -37,9 +37,9 @@ const refuse = (questId: string, status: QuestStatus | null, error: string) => (
   error,
 });
 
-/** Разрешённые переходы: available -> active, available -> done (цель выполнена до формального принятия), active -> done | failed. */
+/** Разрешённые переходы: available -> active, available -> done (цель выполнена до формального принятия), available | active -> failed. */
 const isAllowedTransition = (from: QuestStatus, to: TargetStatus) => {
-  if (from === 'available') return to === 'active' || to === 'done';
+  if (from === 'available') return to === 'active' || to === 'done' || to === 'failed';
   if (from === 'active') return to === 'done' || to === 'failed';
   return false;
 };
@@ -47,7 +47,7 @@ const isAllowedTransition = (from: QuestStatus, to: TargetStatus) => {
 export const updateQuestStatusTool: ILlmTool = {
   name: 'update_quest_status',
   description:
-    'Меняет статус квеста кампании. status: active (игрок согласился взять доступный квест), done (игрок отчитался и цель выполнена; синоним completed), failed (квест провален). questId бери из раздела «Квесты» в снимке. NPC может менять только квесты, с которыми он связан. Перевод в done отклоняется, если в локации квеста ещё есть живые враги, и если квест уже выполнен или провален. Награду за квест выдавай через transfer_coins только после успешного перевода в done.',
+    'Меняет статус квеста кампании. status: active (игрок согласился взять доступный квест), done (игрок отчитался и цель выполнена; синоним completed), failed (квест провален, в том числе если игрок встал на другую сторону). questId бери из раздела «Квесты» в снимке. NPC может менять только квесты, с которыми он связан. Перевод в done отклоняется, если в локации квеста ещё есть живые враги, и если квест уже выполнен или провален. Награду за квест выдавай через transfer_coins только после успешного перевода в done.',
   parameters: {
     type: 'object',
     properties: {
