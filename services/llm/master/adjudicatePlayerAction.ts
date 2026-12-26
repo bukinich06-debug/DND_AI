@@ -10,6 +10,7 @@ import { db } from '@/data/shared';
 import { monsterInstanceRepository } from '@/data/monster';
 import { startCombat } from '@/services/encounter/startCombat';
 import type { MasterVerdict } from './parseMasterReply';
+import { forceExplicitMove } from './forceExplicitMove';
 
 interface IChatMessage {
   role: 'user' | 'assistant';
@@ -72,13 +73,13 @@ const forceCombatAfterFailedStealth = async (input: { campaignId: string; player
       enemies,
       locationId: player.locationId,
     });
-    return { enemies, result };
+    return { enemies, result, names: alive.map((m) => m.name) };
   } catch {
     return null;
   }
 };
 
-export const adjudicatePlayerAction = async (
+const adjudicatePlayerActionCore = async (
   input: IAdjudicatePlayerActionParams
 ): Promise<IAdjudicatePlayerActionResult> => {
   const campaignId = input.campaignId.trim();
@@ -110,11 +111,17 @@ export const adjudicatePlayerAction = async (
     if (!startedByModel) {
       const forced = await forceCombatAfterFailedStealth({ campaignId, playerId });
       if (forced) {
-        const say = reply.say.trim();
-        const mentionsCombat = /бо[йяюе]|напад|инициатив/i.test(say);
+        // Не оставляем текст мастера: он часто повторяет абзац до броска. Пишем короткий итог провала.
+        const names = [...new Set(forced.names.map((name) => name.trim()).filter(Boolean))];
+        const attackers =
+          names.length === 0
+            ? 'враги бросаются в атаку'
+            : forced.names.length === 1
+              ? `${names[0]} бросается в атаку`
+              : `враги бросаются в атаку (${names.join(', ')})`;
         return {
           verdict: 'defer_combat',
-          say: mentionsCombat ? say : `${say} Тебя заметили: враги нападают, начинается бой.`.trim(),
+          say: `Тебя заметили: ${attackers}, начинается бой.`,
           check: null,
           toolCalls: [
             ...reply.toolCalls,
@@ -145,4 +152,36 @@ export const adjudicatePlayerAction = async (
     };
 
   return { verdict: reply.verdict, say: reply.say, check: reply.check, toolCalls: reply.toolCalls };
+};
+
+const lastUserMessage = (messages: IChatMessage[]) => {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    if (messages[i].role === 'user') return messages[i].content;
+  }
+  return '';
+};
+
+export const adjudicatePlayerAction = async (
+  input: IAdjudicatePlayerActionParams
+): Promise<IAdjudicatePlayerActionResult> => {
+  const locationBefore =
+    (await db.player.findUnique({ where: { id: input.playerId.trim() }, select: { locationId: true } }))?.locationId ??
+    null;
+  const result = await adjudicatePlayerActionCore(input);
+
+  // Страховка: игрок явно переходит в соседнюю локацию, мастер разрешил, но не вызвал move_player.
+  if (result.verdict !== 'allowed' && result.verdict !== 'partial') return result;
+  if (result.check) return result;
+  if (result.toolCalls.some((call) => call.name === 'move_player' && call.ok)) return result;
+
+  const messages = parseMessages(input.messages);
+  const moved = await forceExplicitMove({
+    campaignId: input.campaignId.trim(),
+    playerId: input.playerId.trim(),
+    locationBefore,
+    message: lastUserMessage(messages),
+  });
+  if (!moved || !moved.ok) return result;
+
+  return { ...result, toolCalls: [...result.toolCalls, moved] };
 };
