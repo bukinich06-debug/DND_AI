@@ -115,11 +115,13 @@ const adjudicatePlayerActionCore = async (
         const names = [...new Set(forced.names.map((name) => name.trim()).filter(Boolean))];
         const attackers =
           names.length === 0
-            ? 'враги бросаются'
-            : `${names.join(', ')} ${forced.names.length === 1 ? 'бросается' : 'бросаются'}`;
+            ? 'враги бросаются в атаку'
+            : forced.names.length === 1
+              ? `${names[0]} бросается в атаку`
+              : `враги бросаются в атаку (${names.join(', ')})`;
         return {
           verdict: 'defer_combat',
-          say: `Тебя заметили: ${attackers} в атаку, начинается бой.`,
+          say: `Тебя заметили: ${attackers}, начинается бой.`,
           check: null,
           toolCalls: [
             ...reply.toolCalls,
