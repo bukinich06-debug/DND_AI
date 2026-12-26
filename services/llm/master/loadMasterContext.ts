@@ -6,6 +6,9 @@ import { loadLocationContext, type ILocationContext } from '@/services/location/
 import type { IPlayerTravelState } from '@/domain/player';
 import type { TimeOfDay } from '@/domain/shared';
 import { db } from '@/data/shared';
+import { itemRepository } from '@/data/item';
+import { questRepository } from '@/data/quest';
+import type { QuestStatus } from '@/domain/shared';
 import { monsterInstanceRepository } from '@/data/monster';
 import type { IClosedWorld } from '@/services/llm/shared/buildClosedWorldSection';
 
@@ -42,6 +45,22 @@ export interface IMasterContext {
     alive: Array<{ id: string; name: string; catalogKey: string; hpCurrent: number; hpMax: number }>;
     dead: Array<{ id: string; name: string; catalogKey: string; hpCurrent: number; hpMax: number; status: 'убит' }>;
   };
+  /** Инвентарь игрока: мастер видит его на любом ходу, в том числе после броска проверки. */
+  playerInventory: Array<{
+    id: string;
+    name: string;
+    catalogKey: string | null;
+    quantity: number;
+    equipSlot: string | null;
+  }>;
+  /** Доступные и активные квесты кампании с этапом прохождения. */
+  quests: Array<{
+    id: string;
+    title: string;
+    status: QuestStatus;
+    progress: string | null;
+    locationId: string | null;
+  }>;
   travel: IPlayerTravelState | null;
   clock: {
     dayIndex: number;
@@ -71,7 +90,18 @@ export const loadMasterContext = async ({
   if (!playerId.trim()) throw new Error('playerId обязателен.');
 
   const world = await loadLocationContext({ campaignId, playerId });
-  const [player, itemsHere, monstersHere, loc, campaign, allNpcs, npcLocations, lastEncounter] = await Promise.all([
+  const [
+    player,
+    itemsHere,
+    monstersHere,
+    loc,
+    campaign,
+    allNpcs,
+    npcLocations,
+    lastEncounter,
+    playerItems,
+    campaignQuests,
+  ] = await Promise.all([
     getPlayer(playerId),
     listItemsByLocation(world.playerHere.id),
     monsterInstanceRepository.listByLocationId(world.playerHere.id),
@@ -84,6 +114,8 @@ export const loadMasterContext = async ({
       orderBy: { id: 'desc' },
       include: { logs: { orderBy: { createdAt: 'desc' }, take: 1 } },
     }),
+    itemRepository.listByPlayerId(playerId),
+    questRepository.listByCampaignId(campaignId),
   ]);
 
   if (player.campaignId !== campaignId) throw new Error('Игрок не принадлежит этой кампании.');
@@ -193,6 +225,22 @@ export const loadMasterContext = async ({
           status: 'убит' as const,
         })),
     },
+    playerInventory: playerItems.map((item) => ({
+      id: item.id,
+      name: item.name,
+      catalogKey: item.catalogKey,
+      quantity: item.quantity,
+      equipSlot: item.equipSlot,
+    })),
+    quests: campaignQuests
+      .filter((q) => q.status === 'available' || q.status === 'active')
+      .map((q) => ({
+        id: q.id,
+        title: q.title,
+        status: q.status,
+        progress: q.progress,
+        locationId: q.locationId,
+      })),
     travel: loc.travel,
     clock: {
       dayIndex: campaign.dayIndex,

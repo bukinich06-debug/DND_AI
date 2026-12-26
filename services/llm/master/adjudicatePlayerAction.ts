@@ -5,6 +5,10 @@ import { buildMasterPrompt } from './buildMasterPrompt';
 import { loadMasterContext } from './loadMasterContext';
 import { runMasterToolLoop, type IToolCallLog } from './runMasterToolLoop';
 import type { IRequestedCheck } from '@/services/llm/check/parseRequestedCheck';
+import { normalizeSkillKey } from '@/domain/player';
+import { db } from '@/data/shared';
+import { monsterInstanceRepository } from '@/data/monster';
+import { startCombat } from '@/services/encounter/startCombat';
 import type { MasterVerdict } from './parseMasterReply';
 
 interface IChatMessage {
@@ -41,6 +45,39 @@ const parseMessages = (messages: unknown): IChatMessage[] => {
   });
 };
 
+/**
+ * Запускает бой с живыми монстрами текущей локации игрока после провала Скрытности.
+ * Возвращает null, если бой уже идёт, у игрока нет локации или живых монстров там нет.
+ */
+const forceCombatAfterFailedStealth = async (input: { campaignId: string; playerId: string }) => {
+  const [player, activeCombat] = await Promise.all([
+    db.player.findUnique({ where: { id: input.playerId }, select: { campaignId: true, locationId: true } }),
+    db.encounter.findFirst({ where: { campaignId: input.campaignId, status: 'active' }, select: { id: true } }),
+  ]);
+  if (!player || player.campaignId !== input.campaignId || !player.locationId || activeCombat) return null;
+
+  const alive = (await monsterInstanceRepository.listByLocationId(player.locationId)).filter(
+    (m) => m.campaignId === input.campaignId && m.hpCurrent > 0
+  );
+  if (alive.length === 0) return null;
+
+  const counts = new Map<string, number>();
+  for (const m of alive) counts.set(m.catalogKey, (counts.get(m.catalogKey) ?? 0) + 1);
+  const enemies = [...counts.entries()].map(([catalogKey, count]) => ({ catalogKey, count }));
+
+  try {
+    const result = await startCombat({
+      campaignId: input.campaignId,
+      playerId: input.playerId,
+      enemies,
+      locationId: player.locationId,
+    });
+    return { enemies, result };
+  } catch {
+    return null;
+  }
+};
+
 export const adjudicatePlayerAction = async (
   input: IAdjudicatePlayerActionParams
 ): Promise<IAdjudicatePlayerActionResult> => {
@@ -66,6 +103,27 @@ export const adjudicatePlayerAction = async (
         : undefined,
     },
   });
+
+  // Страховка: провал Скрытности рядом с живыми врагами ведёт к бою, даже если модель не вызвала start_combat.
+  if (outcome && !outcome.passed && normalizeSkillKey(outcome.skill) === 'stealth') {
+    const startedByModel = reply.toolCalls.some((call) => call.name === 'start_combat' && call.ok);
+    if (!startedByModel) {
+      const forced = await forceCombatAfterFailedStealth({ campaignId, playerId });
+      if (forced) {
+        const say = reply.say.trim();
+        const mentionsCombat = /бо[йяюе]|напад|инициатив/i.test(say);
+        return {
+          verdict: 'defer_combat',
+          say: mentionsCombat ? say : `${say} Тебя заметили: враги нападают, начинается бой.`.trim(),
+          check: null,
+          toolCalls: [
+            ...reply.toolCalls,
+            { name: 'start_combat', args: { enemies: forced.enemies, auto: true }, ok: true, result: forced.result },
+          ],
+        };
+      }
+    }
+  }
 
   if (reply.verdict === 'defer_combat') {
     const hasSuccessfulStartCombat = reply.toolCalls.some((call) => call.name === 'start_combat' && call.ok);

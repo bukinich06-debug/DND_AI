@@ -30,6 +30,23 @@ const parseArgs = (args: unknown): IArgs => {
   return { questId: raw.questId.trim(), status: status as TargetStatus };
 };
 
+/** Этап квеста, при котором отравленные враги считаются обречёнными, хотя ещё живы. */
+const POISONED_PROGRESS = 'poisoned';
+
+/**
+ * Обязательный этап для квеста без локации: описание квеста из сценария прямо называет его,
+ * например «только если у него этап progress = bait_placed». Без такого указания этап не требуется.
+ */
+const requiredProgressFromDescription = (description: string): string | null => {
+  const marker = 'progress = ';
+  const idx = description.indexOf(marker);
+  if (idx < 0) return null;
+  const tail = description.slice(idx + marker.length).trimStart();
+  let end = 0;
+  while (end < tail.length && /[A-Za-z0-9_]/.test(tail[end])) end += 1;
+  return end > 0 ? tail.slice(0, end) : null;
+};
+
 const refuse = (questId: string, status: QuestStatus | null, error: string) => ({
   ok: false as const,
   questId,
@@ -47,7 +64,7 @@ const isAllowedTransition = (from: QuestStatus, to: TargetStatus) => {
 export const updateQuestStatusTool: ILlmTool = {
   name: 'update_quest_status',
   description:
-    'Меняет статус квеста кампании. status: active (игрок согласился взять доступный квест), done (игрок отчитался и цель выполнена; синоним completed), failed (квест провален, в том числе если игрок встал на другую сторону). questId бери из раздела «Квесты» в снимке. NPC может менять только квесты, с которыми он связан. Перевод в done отклоняется, если в локации квеста ещё есть живые враги, и если квест уже выполнен или провален. Награду за квест выдавай через transfer_coins только после успешного перевода в done.',
+    'Меняет статус квеста кампании. status: active (игрок согласился взять доступный квест), done (игрок отчитался и цель выполнена; синоним completed), failed (квест провален, в том числе если игрок встал на другую сторону). questId бери из раздела «Квесты» в снимке. NPC может менять только квесты, с которыми он связан. Перевод в done отклоняется, если в локации квеста ещё есть живые враги и у квеста нет этапа progress = poisoned (яд подсыпан, но действует не сразу), если квест без локации требует этапа progress, который ещё не записан, и если квест уже выполнен или провален. Этап progress каждого квеста виден в разделе «Квесты». Награду за квест выдавай через transfer_coins только после успешного перевода в done.',
   parameters: {
     type: 'object',
     properties: {
@@ -101,12 +118,26 @@ export const updateQuestStatusTool: ILlmTool = {
       );
       const alive = monsters.filter((m) => m.hpCurrent > 0).length;
       objective = { locationName: quest.location?.name ?? null, alive, dead: monsters.length - alive };
-      if (alive > 0) {
+      // Яд действует не сразу: если еда врагов отравлена (этап poisoned), квест можно закрыть, пока враги ещё живы.
+      if (alive > 0 && quest.progress !== POISONED_PROGRESS) {
         const where = quest.location?.name ? ` в локации «${quest.location.name}»` : ' в локации квеста';
         return refuse(
           quest.id,
           current,
           `Квест нельзя закрыть: цель не выполнена, живых врагов${where} ещё ${alive} из ${monsters.length}. Награду не выдавай.`
+        );
+      }
+    }
+
+    // Квест без локации, в описании которого указан обязательный этап (например progress = bait_placed),
+    // закрывается только когда этот этап записан.
+    if (parsed.status === 'done' && !quest.locationId) {
+      const required = requiredProgressFromDescription(quest.description);
+      if (required && quest.progress !== required) {
+        return refuse(
+          quest.id,
+          current,
+          `Квест нельзя закрыть: нужный этап ещё не выполнен (progress = ${quest.progress ?? 'нет'}, требуется ${required}). Награду не выдавай.`
         );
       }
     }

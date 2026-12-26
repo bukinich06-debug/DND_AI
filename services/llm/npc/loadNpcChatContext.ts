@@ -24,6 +24,8 @@ export interface INpcQuestContext {
   title: string;
   description: string;
   status: QuestStatus;
+  /** Этап прохождения квеста, например poisoned или bait_placed; null, если этапа ещё нет. */
+  progress: string | null;
   /** Роли этого NPC в квесте: giver, participant, target, witness. */
   roles: QuestNpcRole[];
   locationId: string | null;
@@ -206,6 +208,7 @@ export const loadNpcChatContext = async ({
       title: q.title,
       description: q.description,
       status: q.status as QuestStatus,
+      progress: q.progress,
       roles: [link.role as QuestNpcRole],
       locationId: q.locationId,
       locationName: q.location?.name ?? null,

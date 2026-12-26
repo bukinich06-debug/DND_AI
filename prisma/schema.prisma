@@ -467,6 +467,8 @@ model Quest {
   title       String
   description String
   status      QuestStatus @default(available)
+  /// Короткий ключ этапа прохождения квеста, например poisoned или bait_placed
+  progress    String?
   locationId  String?
 
   campaign  Campaign       @relation(fields: [campaignId], references: [id])
