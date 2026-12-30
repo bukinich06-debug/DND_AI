@@ -9,6 +9,8 @@ import { chatWithNpc } from '@/services/llm/npc/chatWithNpc';
 import type { IPlanStep } from '@/services/llm/plan/parsePlanReply';
 import { planPlayerInput } from '@/services/llm/plan/planPlayerInput';
 import { getNpc } from '@/services/npc/crud/getNpc';
+import { listNpcLocations } from '@/services/npc/crud/listNpcLocations';
+import { db } from '@/data/shared';
 import { movePlayer } from '@/services/player/location/movePlayer';
 import { tryFireDueMeeting } from '@/services/world-event/tryFireDueMeeting';
 import { resolveRequestedCheck } from './resolveRequestedCheck';
@@ -59,6 +61,25 @@ const runStep = async (
   arrivalTitle?: string
 ): Promise<{ reply: ITurnReply; requested: IRequestedCheck | null }> => {
   if (step.agent === 'npc') {
+    // Разговор возможен только с NPC из текущей локации игрока.
+    const [player, npcLocations] = await Promise.all([
+      db.player.findUnique({ where: { id: playerId }, select: { locationId: true } }),
+      listNpcLocations(step.npcId),
+    ]);
+    const npcIsHere =
+      Boolean(player?.locationId) && npcLocations.some((link) => link.locationId === player?.locationId);
+    if (!npcIsHere) {
+      return {
+        requested: null,
+        reply: {
+          agent: 'master',
+          verdict: 'denied',
+          say: `${step.npcName} сейчас не здесь, этого персонажа нет в текущей локации. Чтобы поговорить, нужно сначала туда добраться.`,
+          toolCalls: [],
+        },
+      };
+    }
+
     const result = await chatWithNpc({
       campaignId,
       playerId,
