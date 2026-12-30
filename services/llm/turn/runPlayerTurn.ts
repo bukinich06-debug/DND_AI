@@ -4,6 +4,7 @@ import { DiceKind } from '@/domain/shared';
 import { getDiceRoll } from '@/services/dice/crud/getDiceRoll';
 import type { ICheckOutcome } from '@/services/llm/check/formatCheckOutcome';
 import type { IRequestedCheck } from '@/services/llm/check/parseRequestedCheck';
+import { compactTurnHistory } from '@/services/llm/history/compactTurnHistory';
 import { adjudicatePlayerAction } from '@/services/llm/master/adjudicatePlayerAction';
 import { chatWithNpc } from '@/services/llm/npc/chatWithNpc';
 import type { IPlanStep } from '@/services/llm/plan/parsePlanReply';
@@ -321,6 +322,8 @@ const runPlayerTurnCore = async (input: IRunPlayerTurnParams, turnId?: string): 
   } else {
     ({ steps } = await planPlayerInput({ campaignId, playerId, messages, turnId }));
   }
+
+  if (!input.resume) await compactTurnHistory({ campaignId: input.campaignId, messages, turnId });
 
   const replies: ITurnReply[] = [];
 

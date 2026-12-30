@@ -126,6 +126,8 @@ model Campaign {
   allowWorldExpansion Boolean        @default(true)
   dayIndex         Int               @default(1)
   timeOfDay        TimeOfDay         @default(morning)
+  storySummary     String?
+  summarizedMessageCount Int         @default(0)
   players          Player[]
   locations        Location[]
   locationLinks    LocationLink[]

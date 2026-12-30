@@ -2,6 +2,7 @@ import { sendLlmChat, type ILlmMessage, type ILlmToolCall } from '@/services/llm
 import { toOpenAiCompatibleTool } from '@/services/llm/tools/toOpenAiCompatibleTool';
 import type { IToolContext } from '@/services/llm/tools/types';
 import { npcToolByName, npcTools } from './npcTools';
+import { sliceNpcHistory } from '@/services/llm/history/compactTurnHistory';
 import { normalizeNpcHistory } from './normalizeNpcHistory';
 import { parseNpcReply, type INpcReply } from './parseNpcReply';
 import {
@@ -85,7 +86,7 @@ export const runNpcToolLoop = async ({
   const openAiTools = allowedTools.map(toOpenAiCompatibleTool);
   const history: ILlmMessage[] = [
     { role: 'system', content: system },
-    ...normalizeNpcHistory(messages, npcName).map((m) => ({ role: m.role, content: m.content })),
+    ...normalizeNpcHistory(sliceNpcHistory(messages), npcName).map((m) => ({ role: m.role, content: m.content })),
   ];
   const toolCalls: IToolCallLog[] = [];
   const trace = isTurnTraceEnabled();
