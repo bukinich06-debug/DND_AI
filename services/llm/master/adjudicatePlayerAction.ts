@@ -1,6 +1,10 @@
 'use server';
 
-import { formatCheckOutcome, type ICheckOutcome } from '@/services/llm/check/formatCheckOutcome';
+import {
+  buildResumeHistoryContext,
+  formatCheckOutcome,
+  type ICheckOutcome,
+} from '@/services/llm/check/formatCheckOutcome';
 import { buildMasterPrompt } from './buildMasterPrompt';
 import { loadMasterContext } from './loadMasterContext';
 import { runMasterToolLoop, type IToolCallLog } from './runMasterToolLoop';
@@ -111,9 +115,13 @@ const adjudicatePlayerActionCore = async (
     });
   }
 
+  // На resume в конец истории добавляется явный контекст: проверка уже запрошена и брошена.
+  const resumeContext = outcome ? buildResumeHistoryContext(outcome) : [];
+  const historyMessages = [...messages, ...resumeContext];
+
   const reply = await runMasterToolLoop({
     system,
-    messages,
+    messages: historyMessages,
     ctx: {
       campaignId,
       playerId,
@@ -122,6 +130,7 @@ const adjudicatePlayerActionCore = async (
         : undefined,
     },
     turnId: input.turnId,
+    resumeOutcome: outcome,
   });
 
   // Страховка: провал Скрытности рядом с живыми врагами ведёт к бою, даже если модель не вызвала start_combat.

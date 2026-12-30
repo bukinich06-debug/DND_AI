@@ -15,6 +15,7 @@ export type TurnTraceEventName =
   | 'master_resume_input'
   | 'master_llm_iter'
   | 'master_parsed'
+  | 'master_resume_retry'
   | 'npc_resume_input'
   | 'npc_llm_iter'
   | 'npc_parsed'
@@ -29,7 +30,43 @@ export interface ITurnTraceEvent {
 const MESSAGE_LIMIT = 2000;
 const SYSTEM_TAIL = 600;
 const VALUE_LIMIT = 4000;
-const SECRET_KEY = /(api[_-]?key|authorization|password|passwd|secret|token|cookie|credential)/i;
+const SECRET_WORDS = new Set([
+  'secret',
+  'secrets',
+  'token',
+  'tokens',
+  'password',
+  'passwd',
+  'authorization',
+  'cookie',
+  'cookies',
+  'credential',
+  'credentials',
+]);
+const KEY_QUALIFIERS = new Set(['api', 'secret', 'private', 'access', 'client', 'public']);
+
+/** Разбивает имя поля на слова: camelCase, snake_case, kebab-case. */
+const keyWords = (key: string): string[] =>
+  key
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1 $2')
+    .split(/[^a-zA-Z0-9]+/)
+    .filter(Boolean)
+    .map((word) => word.toLowerCase());
+
+/**
+ * Поле похоже на секрет: secret, token, password, authorization, cookie, credential как отдельное слово,
+ * а также apiKey, secretKey, clientSecret, privateKey, accessKey и т.п.
+ * Булевы флаги (например, игровое isSecret) секретами не считаются.
+ */
+const isSecretKey = (key: string, value: unknown): boolean => {
+  if (typeof value === 'boolean') return false;
+  const words = keyWords(key);
+  if (words.some((word) => SECRET_WORDS.has(word))) return true;
+  const joined = words.join('');
+  if (joined.includes('apikey') || joined.includes('apisecret')) return true;
+  return words.some((word, index) => word === 'key' && index > 0 && KEY_QUALIFIERS.has(words[index - 1]));
+};
 
 export const isTurnTraceEnabled = (): boolean => process.env.DEBUG_TURN_TRACE === 'true';
 
@@ -45,7 +82,7 @@ const redact = (value: unknown, depth = 0): unknown => {
   if (value instanceof Date) return value.toISOString();
   const out: Record<string, unknown> = {};
   for (const [key, item] of Object.entries(value as Record<string, unknown>)) {
-    out[key] = SECRET_KEY.test(key) ? '[redacted]' : redact(item, depth + 1);
+    out[key] = isSecretKey(key, item) ? '[redacted]' : redact(item, depth + 1);
   }
   return out;
 };
