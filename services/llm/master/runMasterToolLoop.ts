@@ -16,10 +16,12 @@ import {
   traceRawToolCalls,
   traceRoles,
   traceToolLog,
+  traceToolNames,
   writeTurnTrace,
 } from '@/services/llm/trace/turnTrace';
 
 const MAX_ROUNDS = 5;
+const TEMPERATURE = 0.3;
 
 export interface IToolCallLog {
   name: string;
@@ -96,6 +98,16 @@ export const runMasterToolLoop = async ({
   ];
   const toolCalls: IToolCallLog[] = [];
   const trace = isTurnTraceEnabled();
+  const traceNames = trace ? traceToolNames(openAiTools) : [];
+  if (trace)
+    writeTurnTrace({
+      event: 'master_system_prompt',
+      turnId,
+      isResume: Boolean(resumeOutcome),
+      systemPrompt: system,
+      toolNames: traceNames,
+      temperature: TEMPERATURE,
+    });
 
   const logParsed = (reply: IMasterReply, note?: string) => {
     if (!trace) return;
@@ -114,7 +126,7 @@ export const runMasterToolLoop = async ({
     for (let round = 0; round < MAX_ROUNDS; round += 1) {
       const iterStarted = trace ? Date.now() : 0;
       const messagesBefore = trace ? traceMessages(history, { compactSystem: true }) : [];
-      const assistant = await sendLlmChat({ messages: history, temperature: 0.3, tools: openAiTools });
+      const assistant = await sendLlmChat({ messages: history, temperature: TEMPERATURE, tools: openAiTools });
       const calls = assistant.tool_calls;
 
       if (!calls || calls.length === 0) {
@@ -124,6 +136,8 @@ export const runMasterToolLoop = async ({
             event: 'master_llm_iter',
             turnId,
             iter: iterOffset + round,
+            finishReason: assistant.finishReason ?? null,
+            toolNames: traceNames,
             messagesCount: messagesBefore.length,
             messageRoles: traceRoles(messagesBefore as Array<{ role: string }>),
             messages: messagesBefore,
@@ -160,6 +174,8 @@ export const runMasterToolLoop = async ({
           event: 'master_llm_iter',
           turnId,
           iter: iterOffset + round,
+          finishReason: assistant.finishReason ?? null,
+          toolNames: traceNames,
           messagesCount: messagesBefore.length,
           messageRoles: traceRoles(messagesBefore as Array<{ role: string }>),
           messages: messagesBefore,
@@ -181,7 +197,7 @@ export const runMasterToolLoop = async ({
       try {
         const finalStarted = trace ? Date.now() : 0;
         const finalMessages = trace ? traceMessages(history, { compactSystem: true }) : [];
-        const final = await sendLlmChat({ messages: history, temperature: 0.3 });
+        const final = await sendLlmChat({ messages: history, temperature: TEMPERATURE });
         const content = typeof final.content === 'string' ? final.content.trim() : '';
         if (trace)
           writeTurnTrace({
@@ -189,6 +205,8 @@ export const runMasterToolLoop = async ({
             turnId,
             iter: iterOffset + MAX_ROUNDS,
             finalWithoutTools: true,
+            finishReason: final.finishReason ?? null,
+            toolNames: [],
             messagesCount: finalMessages.length,
             messageRoles: traceRoles(finalMessages as Array<{ role: string }>),
             messages: finalMessages,

@@ -1,3 +1,4 @@
+import { isTurnTraceEnabled } from '@/services/llm/trace/turnTrace';
 import type { ILlmMessage, ISendChatParams } from './types';
 
 const DEFAULT_OLLAMA_BASE_URL = 'http://localhost:11434';
@@ -56,7 +57,7 @@ export const sendOllamaChat = async ({ messages, temperature, tools }: ISendChat
   }
 
   const data = (await response.json()) as {
-    choices?: Array<{ message?: IOllamaChoiceMessage }>;
+    choices?: Array<{ message?: IOllamaChoiceMessage; finish_reason?: string | null }>;
   };
 
   const message = data.choices?.[0]?.message;
@@ -66,5 +67,6 @@ export const sendOllamaChat = async ({ messages, temperature, tools }: ISendChat
     role: message.role ?? 'assistant',
     content: message.content ?? null,
     tool_calls: message.tool_calls,
+    ...(isTurnTraceEnabled() ? { finishReason: data.choices?.[0]?.finish_reason ?? null } : {}),
   } satisfies ILlmMessage;
 };

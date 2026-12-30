@@ -1,3 +1,4 @@
+import { isTurnTraceEnabled } from '@/services/llm/trace/turnTrace';
 import type { ILlmMessage, ISendChatParams } from './types';
 
 const DEFAULT_DEEPSEEK_API_URL = 'https://api.deepseek.com/v1/chat/completions';
@@ -66,7 +67,7 @@ export const sendDeepseekChat = async ({ messages, temperature, tools }: ISendCh
   }
 
   const data = (await response.json()) as {
-    choices?: Array<{ message?: IDeepseekChoiceMessage }>;
+    choices?: Array<{ message?: IDeepseekChoiceMessage; finish_reason?: string | null }>;
   };
   const message = data.choices?.[0]?.message;
   if (!message) throw new Error('Пустой ответ DeepSeek.');
@@ -75,5 +76,6 @@ export const sendDeepseekChat = async ({ messages, temperature, tools }: ISendCh
     role: message.role ?? 'assistant',
     content: message.content ?? null,
     tool_calls: message.tool_calls,
+    ...(isTurnTraceEnabled() ? { finishReason: data.choices?.[0]?.finish_reason ?? null } : {}),
   } satisfies ILlmMessage;
 };

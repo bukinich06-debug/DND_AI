@@ -61,6 +61,7 @@ export const planPlayerInput = async (input: IPlanPlayerInputParams): Promise<IP
       messages,
       ctx: { campaignId, playerId },
       traceIterations: iterations,
+      ...(trace ? { traceTurnId: input.turnId } : {}),
     }));
     steps = await fillPlanStepNames({ campaignId, steps: rawSteps });
   } catch (e) {
