@@ -1,6 +1,7 @@
 'use server';
 
 import type { IPostPurchase } from '@/services/llm/turn/types';
+import { sliceMasterHistory } from '@/services/llm/history/compactTurnHistory';
 import { loadMasterContext } from './loadMasterContext';
 import { buildMasterPrompt } from './buildMasterPrompt';
 import { runMasterToolLoop, type IToolCallLog } from './runMasterToolLoop';
@@ -80,7 +81,7 @@ export const adjudicatePostPurchase = async (
 
   const reply = await runMasterToolLoop({
     system,
-    messages,
+    messages: sliceMasterHistory(messages),
     ctx: {
       campaignId,
       playerId,

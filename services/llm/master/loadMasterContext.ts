@@ -18,6 +18,7 @@ interface ILoadMasterContextParams {
 }
 
 export interface IMasterContext {
+  storySummary: string | null;
   world: ILocationContext;
   player: {
     id: string;
@@ -101,6 +102,7 @@ export const loadMasterContext = async ({
     lastEncounter,
     playerItems,
     campaignQuests,
+    story,
   ] = await Promise.all([
     getPlayer(playerId),
     listItemsByLocation(world.playerHere.id),
@@ -116,6 +118,7 @@ export const loadMasterContext = async ({
     }),
     itemRepository.listByPlayerId(playerId),
     questRepository.listByCampaignId(campaignId),
+    db.campaign.findUnique({ where: { id: campaignId }, select: { storySummary: true } }),
   ]);
 
   if (player.campaignId !== campaignId) throw new Error('Игрок не принадлежит этой кампании.');
@@ -187,6 +190,7 @@ export const loadMasterContext = async ({
   }
 
   return {
+    storySummary: story?.storySummary ?? null,
     closedWorld,
     world,
     player: {

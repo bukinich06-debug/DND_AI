@@ -22,7 +22,9 @@ export type TurnTraceEventName =
   | 'npc_resume_input'
   | 'npc_llm_iter'
   | 'npc_parsed'
-  | 'fallback_triggered';
+  | 'fallback_triggered'
+  | 'history_compacted'
+  | 'history_compaction_error';
 
 export interface ITurnTraceEvent {
   event: TurnTraceEventName;

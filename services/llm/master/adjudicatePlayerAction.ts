@@ -5,6 +5,7 @@ import {
   formatCheckOutcome,
   type ICheckOutcome,
 } from '@/services/llm/check/formatCheckOutcome';
+import { sliceMasterHistory } from '@/services/llm/history/compactTurnHistory';
 import { buildMasterPrompt } from './buildMasterPrompt';
 import { loadMasterContext } from './loadMasterContext';
 import { runMasterToolLoop, type IToolCallLog } from './runMasterToolLoop';
@@ -117,7 +118,7 @@ const adjudicatePlayerActionCore = async (
 
   // На resume в конец истории добавляется явный контекст: проверка уже запрошена и брошена.
   const resumeContext = outcome ? buildResumeHistoryContext(outcome) : [];
-  const historyMessages = [...messages, ...resumeContext];
+  const historyMessages = [...sliceMasterHistory(messages), ...resumeContext];
 
   const reply = await runMasterToolLoop({
     system,
