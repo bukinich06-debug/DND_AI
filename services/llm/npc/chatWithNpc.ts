@@ -11,6 +11,8 @@ import { chatHookKey } from '@/services/llm/hooks/types';
 import { buildNpcPrompt } from './buildNpcPrompt';
 import { loadNpcChatContext } from './loadNpcChatContext';
 import { runNpcToolLoop, type IToolCallLog } from './runNpcToolLoop';
+import { db } from '@/data/shared';
+import { clipTraceText, isTurnTraceEnabled, traceMessages, writeTurnTrace } from '@/services/llm/trace/turnTrace';
 
 interface IChatMessage {
   role: 'user' | 'assistant';
@@ -24,6 +26,8 @@ interface IChatWithNpcParams {
   messages: IChatMessage[];
   checkOutcome?: ICheckOutcome;
   arrivalTitle?: string;
+  /** ID хода для диагностического трейса (DEBUG_TURN_TRACE=true). */
+  traceTurnId?: string;
 }
 
 export interface IChatWithNpcResult {
@@ -80,6 +84,36 @@ export const chatWithNpc = async (input: IChatWithNpcParams): Promise<IChatWithN
   const system = outcome
     ? `${systemBase}\n\n## Результат проверки игрока\n${formatCheckOutcome(outcome)}\n${formatNpcAfterCheck(outcome)}`
     : systemBase;
+  const trace = isTurnTraceEnabled();
+  let traceLocations: { npcLocationIds: string[]; playerLocationId: string | null } | undefined;
+  if (trace) {
+    try {
+      const [player, links] = await Promise.all([
+        db.player.findUnique({ where: { id: input.playerId }, select: { locationId: true } }),
+        db.npcLocation.findMany({ where: { npcId: input.npcId }, select: { locationId: true } }),
+      ]);
+      traceLocations = {
+        npcLocationIds: links.map((link) => link.locationId),
+        playerLocationId: player?.locationId ?? null,
+      };
+    } catch {
+      traceLocations = undefined;
+    }
+    if (outcome)
+      writeTurnTrace({
+        event: 'npc_resume_input',
+        turnId: input.traceTurnId,
+        npcId: input.npcId,
+        npcName: chatCtx.npc.name,
+        npcLocationIds: traceLocations?.npcLocationIds ?? null,
+        playerLocationId: traceLocations?.playerLocationId ?? null,
+        checkOutcome: outcome,
+        system: { length: system.length, tail: clipTraceText(formatCheckOutcome(outcome), 600) },
+        messagesCount: messages.length,
+        messages: traceMessages(messages),
+      });
+  }
+
   const reply = await runNpcToolLoop({
     system,
     messages,
@@ -90,6 +124,8 @@ export const chatWithNpc = async (input: IChatWithNpcParams): Promise<IChatWithN
       passedCheck,
     },
     npcName: chatCtx.npc.name,
+    turnId: input.traceTurnId,
+    traceLocations,
   });
 
   let out = outcome && reply.check ? { ...reply, check: null } : reply;
