@@ -30,3 +30,46 @@ export const formatCheckOutcome = (outcome: ICheckOutcome): string => {
       : '';
   return `${head} Не проси новую проверку. Не возвращай поле check. Отыграй последствия провала и продвинь сцену вперёд, не повторяй прошлую реплику, которая была до броска.${stealth}`;
 };
+
+export interface IResumeHistoryMessage {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
+/**
+ * Явный контекст броска для истории мастера на resume.
+ * UI присылает messages на момент запроса проверки, без реплики мастера до броска,
+ * поэтому добавляется короткая пара: фиксация запрошенной проверки и итог броска.
+ * Если реплика мастера до броска известна, используется она.
+ */
+export const buildResumeHistoryContext = (
+  outcome: ICheckOutcome,
+  masterSayBeforeRoll?: string | null
+): IResumeHistoryMessage[] => {
+  const label = checkLabel(outcome.skill);
+  const before = masterSayBeforeRoll?.trim();
+  const requested =
+    before || JSON.stringify({ verdict: 'check', say: `Запрошена проверка (${label}, Сл ${outcome.dc}).` });
+  const result = outcome.passed ? 'Успех' : 'Провал';
+  return [
+    { role: 'assistant', content: requested },
+    {
+      role: 'user',
+      content: `Проверка ${label} уже выполнена: ${result}, выпало ${outcome.total} против Сл ${outcome.dc}. Не запрашивай проверку повторно и не повторяй текст до броска: сразу примени исход через нужные инструменты и опиши результат.`,
+    },
+  ];
+};
+
+/** Корректирующее сообщение, если мастер на resume снова вернул verdict check. */
+export const buildResumeRetryInstruction = (outcome: ICheckOutcome): string => {
+  const result = outcome.passed ? 'успех' : 'провал';
+  return `Проверка уже брошена (${result}). Повторный verdict: "check" запрещён. Вызови нужные инструменты для применения исхода и верни allowed, partial или denied с описанием того, что произошло ПОСЛЕ броска.`;
+};
+
+const CHECK_VERDICT_IN_TEXT = /"verdict"\s*:\s*"check"/;
+
+/** Ответ мастера снова запрашивает проверку: verdict check или verdict check прямо в тексте ответа. */
+export const isRepeatedCheckReply = (reply: { verdict: string }, rawContent?: string | null): boolean => {
+  if (reply.verdict === 'check') return true;
+  return Boolean(rawContent && CHECK_VERDICT_IN_TEXT.test(rawContent));
+};
