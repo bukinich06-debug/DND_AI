@@ -83,7 +83,7 @@ export const compactTurnHistory = async ({
     if (!campaign) throw new Error('Кампания не найдена.');
     previousSummary = campaign.storySummary;
 
-    const overflowEnd = Math.max(0, messages.length - MASTER_WINDOW_SIZE);
+    let overflowEnd = Math.max(0, messages.length - MASTER_WINDOW_SIZE);
     let baseIndex = campaign.summarizedMessageCount;
 
     // После перезагрузки страницы UI может прислать более короткую историю.
@@ -92,6 +92,14 @@ export const compactTurnHistory = async ({
       if (overflowEnd < SUMMARIZE_BATCH_MIN) return { compacted: false, storySummary: campaign.storySummary };
       baseIndex = 0;
     } else if (overflowEnd - baseIndex < SUMMARIZE_BATCH_MIN) {
+      return { compacted: false, storySummary: campaign.storySummary };
+    }
+
+    // Пачка сжатия заканчивается ответом мастера или NPC.
+    while (overflowEnd > baseIndex && messages[overflowEnd - 1]?.role !== 'assistant') {
+      overflowEnd -= 1;
+    }
+    if (overflowEnd - baseIndex < SUMMARIZE_BATCH_MIN) {
       return { compacted: false, storySummary: campaign.storySummary };
     }
 
