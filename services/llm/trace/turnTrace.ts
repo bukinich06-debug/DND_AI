@@ -11,6 +11,9 @@ export type TurnTraceEventName =
   | 'turn_start'
   | 'turn_end'
   | 'turn_error'
+  | 'plan_system_prompt'
+  | 'master_system_prompt'
+  | 'npc_system_prompt'
   | 'plan_result'
   | 'master_resume_input'
   | 'master_llm_iter'
@@ -150,6 +153,10 @@ export const traceMessages = (
   });
 
 export const traceRoles = (messages: ReadonlyArray<{ role: string }>): string[] => messages.map((m) => m.role);
+
+/** Имена tools, которые реально передаются в LLM. */
+export const traceToolNames = (tools: ReadonlyArray<{ function: { name: string } }>): string[] =>
+  tools.map((tool) => tool.function.name);
 
 /** Компактный лог выполненного tool. */
 export const traceToolLog = (log: {

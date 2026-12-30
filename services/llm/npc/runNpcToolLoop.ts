@@ -11,10 +11,12 @@ import {
   traceRawToolCalls,
   traceRoles,
   traceToolLog,
+  traceToolNames,
   writeTurnTrace,
 } from '@/services/llm/trace/turnTrace';
 
 const MAX_ROUNDS = 5;
+const TEMPERATURE = 0.55;
 
 export interface IToolCallLog {
   name: string;
@@ -95,10 +97,20 @@ export const runNpcToolLoop = async ({
     playerLocationId: traceLocations?.playerLocationId ?? null,
   });
 
+  const traceNames = trace ? traceToolNames(openAiTools) : [];
+  if (trace)
+    writeTurnTrace({
+      event: 'npc_system_prompt',
+      ...traceBase(),
+      systemPrompt: system,
+      toolNames: traceNames,
+      temperature: TEMPERATURE,
+    });
+
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
     const iterStarted = trace ? Date.now() : 0;
     const messagesBefore = trace ? traceMessages(history, { compactSystem: true }) : [];
-    const assistant = await sendLlmChat({ messages: history, temperature: 0.55, tools: openAiTools });
+    const assistant = await sendLlmChat({ messages: history, temperature: TEMPERATURE, tools: openAiTools });
     const calls = assistant.tool_calls;
 
     if (!calls || calls.length === 0) {
@@ -108,6 +120,8 @@ export const runNpcToolLoop = async ({
           event: 'npc_llm_iter',
           ...traceBase(),
           iter: round,
+          finishReason: assistant.finishReason ?? null,
+          toolNames: traceNames,
           messagesCount: messagesBefore.length,
           messageRoles: traceRoles(messagesBefore as Array<{ role: string }>),
           messages: messagesBefore,
@@ -153,6 +167,8 @@ export const runNpcToolLoop = async ({
         event: 'npc_llm_iter',
         ...traceBase(),
         iter: round,
+        finishReason: assistant.finishReason ?? null,
+        toolNames: traceNames,
         messagesCount: messagesBefore.length,
         messageRoles: traceRoles(messagesBefore as Array<{ role: string }>),
         messages: messagesBefore,

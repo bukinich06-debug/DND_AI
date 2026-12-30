@@ -13,6 +13,8 @@ export interface ILlmMessage {
   tool_calls?: ILlmToolCall[];
   tool_call_id?: string;
   name?: string;
+  /** Причина завершения ответа модели (choice.finish_reason). Передаётся при DEBUG_TURN_TRACE=true. */
+  finishReason?: string | null;
 }
 
 export interface ISendChatParams {

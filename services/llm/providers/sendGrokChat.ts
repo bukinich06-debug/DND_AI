@@ -1,3 +1,4 @@
+import { isTurnTraceEnabled } from '@/services/llm/trace/turnTrace';
 import type { ILlmMessage, ISendChatParams } from './types';
 
 const DEFAULT_GROK_API_URL = 'https://api.x.ai/v1/chat/completions';
@@ -66,7 +67,7 @@ export const sendGrokChat = async ({ messages, temperature, tools }: ISendChatPa
   }
 
   const data = (await response.json()) as {
-    choices?: Array<{ message?: IGrokChoiceMessage }>;
+    choices?: Array<{ message?: IGrokChoiceMessage; finish_reason?: string | null }>;
   };
   const message = data.choices?.[0]?.message;
   if (!message) throw new Error('Пустой ответ Grok.');
@@ -75,5 +76,6 @@ export const sendGrokChat = async ({ messages, temperature, tools }: ISendChatPa
     role: message.role ?? 'assistant',
     content: message.content ?? null,
     tool_calls: message.tool_calls,
+    ...(isTurnTraceEnabled() ? { finishReason: data.choices?.[0]?.finish_reason ?? null } : {}),
   } satisfies ILlmMessage;
 };

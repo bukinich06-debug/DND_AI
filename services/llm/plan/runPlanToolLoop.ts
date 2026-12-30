@@ -4,9 +4,17 @@ import type { IToolContext } from '@/services/llm/tools/types';
 import { buildPlanUserMessage } from './buildPlanUserMessage';
 import { parsePlanReply, type IParsedPlanStep } from './parsePlanReply';
 import { planToolByName, planTools } from './planTools';
-import { clipTraceText, traceRawToolCalls, traceToolLog } from '@/services/llm/trace/turnTrace';
+import {
+  clipTraceText,
+  isTurnTraceEnabled,
+  traceRawToolCalls,
+  traceToolLog,
+  traceToolNames,
+  writeTurnTrace,
+} from '@/services/llm/trace/turnTrace';
 
 const MAX_ROUNDS = 5;
+const TEMPERATURE = 0.1;
 
 const RETRY_JSON_HINT = 'Верни только JSON-массив шагов или {"error":"..."}. Без сцены, речи и описаний.';
 
@@ -24,6 +32,8 @@ interface IRunPlanToolLoopParams {
   ctx: IToolContext;
   /** Коллектор итераций для диагностического трейса; передаётся только при DEBUG_TURN_TRACE=true. */
   traceIterations?: Array<Record<string, unknown>>;
+  /** ID хода для диагностического трейса (DEBUG_TURN_TRACE=true). */
+  traceTurnId?: string;
 }
 
 interface IRunPlanToolLoopResult {
@@ -62,7 +72,7 @@ const runOneTool = async (call: ILlmToolCall, ctx: IToolContext): Promise<IToolC
 const parseFinalContent = async (
   content: string,
   history: ILlmMessage[],
-  openAiTools: unknown[],
+  openAiTools: Array<ReturnType<typeof toOpenAiCompatibleTool>>,
   traceIterations?: Array<Record<string, unknown>>
 ): Promise<IParsedPlanStep[]> => {
   try {
@@ -72,9 +82,11 @@ const parseFinalContent = async (
     history.push({ role: 'user', content: RETRY_JSON_HINT });
 
     const retryStarted = traceIterations ? Date.now() : 0;
-    const retry = await sendLlmChat({ messages: history, temperature: 0.1, tools: openAiTools });
+    const retry = await sendLlmChat({ messages: history, temperature: TEMPERATURE, tools: openAiTools });
     traceIterations?.push({
       iter: 'json_retry',
+      finishReason: retry.finishReason ?? null,
+      toolNames: traceToolNames(openAiTools),
       rawContent: clipTraceText(typeof retry.content === 'string' ? retry.content : null),
       rawToolCalls: traceRawToolCalls(retry.tool_calls),
       tools: [],
@@ -94,6 +106,7 @@ export const runPlanToolLoop = async ({
   messages,
   ctx,
   traceIterations,
+  traceTurnId,
 }: IRunPlanToolLoopParams): Promise<IRunPlanToolLoopResult> => {
   const openAiTools = planTools.map(toOpenAiCompatibleTool);
   const history: ILlmMessage[] = [
@@ -101,16 +114,27 @@ export const runPlanToolLoop = async ({
     { role: 'user', content: buildPlanUserMessage(messages) },
   ];
   const toolCalls: IToolCallLog[] = [];
+  const traceNames = traceIterations && isTurnTraceEnabled() ? traceToolNames(openAiTools) : [];
+  if (traceIterations && isTurnTraceEnabled())
+    writeTurnTrace({
+      event: 'plan_system_prompt',
+      turnId: traceTurnId,
+      systemPrompt: system,
+      toolNames: traceNames,
+      temperature: TEMPERATURE,
+    });
 
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
     const iterStarted = traceIterations ? Date.now() : 0;
-    const assistant = await sendLlmChat({ messages: history, temperature: 0.1, tools: openAiTools });
+    const assistant = await sendLlmChat({ messages: history, temperature: TEMPERATURE, tools: openAiTools });
     const calls = assistant.tool_calls;
 
     if (!calls || calls.length === 0) {
       const content = typeof assistant.content === 'string' ? assistant.content.trim() : '';
       traceIterations?.push({
         iter: round,
+        finishReason: assistant.finishReason ?? null,
+        toolNames: traceNames,
         rawContent: clipTraceText(typeof assistant.content === 'string' ? assistant.content : null),
         rawToolCalls: [],
         tools: [],
@@ -139,6 +163,8 @@ export const runPlanToolLoop = async ({
     }
     traceIterations?.push({
       iter: round,
+      finishReason: assistant.finishReason ?? null,
+      toolNames: traceNames,
       rawContent: clipTraceText(typeof assistant.content === 'string' ? assistant.content : null),
       rawToolCalls: traceRawToolCalls(calls),
       tools: executed.map(traceToolLog),
