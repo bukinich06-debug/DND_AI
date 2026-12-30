@@ -11,6 +11,7 @@ import { monsterInstanceRepository } from '@/data/monster';
 import { startCombat } from '@/services/encounter/startCombat';
 import type { MasterVerdict } from './parseMasterReply';
 import { forceExplicitMove } from './forceExplicitMove';
+import { clipTraceText, isTurnTraceEnabled, traceMessages, writeTurnTrace } from '@/services/llm/trace/turnTrace';
 
 interface IChatMessage {
   role: 'user' | 'assistant';
@@ -22,6 +23,10 @@ interface IAdjudicatePlayerActionParams {
   playerId: string;
   messages: IChatMessage[];
   checkOutcome?: ICheckOutcome;
+  /** ID хода для диагностического трейса (DEBUG_TURN_TRACE=true). */
+  turnId?: string;
+  /** Откуда пришёл вызов: api/turn, api/master и т.п. Только для трейса. */
+  traceSource?: string;
 }
 
 export interface IAdjudicatePlayerActionResult {
@@ -93,6 +98,19 @@ const adjudicatePlayerActionCore = async (
   const system = outcome
     ? `${buildMasterPrompt(ctx)}\n\n## Результат проверки игрока\n${formatCheckOutcome(outcome)}`
     : buildMasterPrompt(ctx);
+  if (outcome && isTurnTraceEnabled()) {
+    writeTurnTrace({
+      event: 'master_resume_input',
+      turnId: input.turnId,
+      source: input.traceSource ?? null,
+      checkOutcome: outcome,
+      check: { skill: outcome.skill, dc: outcome.dc, knowledgeId: outcome.knowledgeId },
+      system: { length: system.length, tail: clipTraceText(formatCheckOutcome(outcome), 600) },
+      messagesCount: messages.length,
+      messages: traceMessages(messages),
+    });
+  }
+
   const reply = await runMasterToolLoop({
     system,
     messages,
@@ -103,6 +121,7 @@ const adjudicatePlayerActionCore = async (
         ? { skill: outcome.skill, knowledgeId: outcome.knowledgeId, passed: outcome.passed }
         : undefined,
     },
+    turnId: input.turnId,
   });
 
   // Страховка: провал Скрытности рядом с живыми врагами ведёт к бою, даже если модель не вызвала start_combat.
@@ -111,6 +130,19 @@ const adjudicatePlayerActionCore = async (
     if (!startedByModel) {
       const forced = await forceCombatAfterFailedStealth({ campaignId, playerId });
       if (forced) {
+        if (isTurnTraceEnabled())
+          writeTurnTrace({
+            event: 'fallback_triggered',
+            turnId: input.turnId,
+            kind: 'auto_start_combat',
+            reason: 'Провал Скрытности рядом с живыми врагами, а мастер не вызвал start_combat.',
+            checkOutcome: outcome,
+            masterVerdict: reply.verdict,
+            masterSay: clipTraceText(reply.say),
+            masterToolCalls: reply.toolCalls.map((call) => ({ name: call.name, ok: call.ok })),
+            enemies: forced.enemies,
+            enemyNames: forced.names,
+          });
         // Не оставляем текст мастера: он часто повторяет абзац до броска. Пишем короткий итог провала.
         const names = [...new Set(forced.names.map((name) => name.trim()).filter(Boolean))];
         const attackers =
@@ -181,7 +213,33 @@ export const adjudicatePlayerAction = async (
     locationBefore,
     message: lastUserMessage(messages),
   });
-  if (!moved || !moved.ok) return result;
+  if (!moved || !moved.ok) {
+    if (moved && isTurnTraceEnabled())
+      writeTurnTrace({
+        event: 'fallback_triggered',
+        turnId: input.turnId,
+        kind: 'auto_move_player_failed',
+        reason:
+          'Игрок явно переходит в соседнюю локацию, мастер разрешил без move_player, но серверный move_player завершился ошибкой.',
+        verdict: result.verdict,
+        message: lastUserMessage(messages),
+        locationBefore,
+        move: moved,
+      });
+    return result;
+  }
+
+  if (isTurnTraceEnabled())
+    writeTurnTrace({
+      event: 'fallback_triggered',
+      turnId: input.turnId,
+      kind: 'auto_move_player',
+      reason: 'Игрок явно переходит в соседнюю локацию, мастер разрешил, но не вызвал move_player.',
+      verdict: result.verdict,
+      message: lastUserMessage(messages),
+      locationBefore,
+      move: moved,
+    });
 
   return { ...result, toolCalls: [...result.toolCalls, moved] };
 };

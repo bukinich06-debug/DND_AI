@@ -5,6 +5,7 @@ import { fillPlanStepNames } from './fillPlanStepNames';
 import { buildPlanPrompt } from './buildPlanPrompt';
 import type { IPlanStep } from './parsePlanReply';
 import { runPlanToolLoop, type IToolCallLog } from './runPlanToolLoop';
+import { isTurnTraceEnabled, traceToolLog, writeTurnTrace } from '@/services/llm/trace/turnTrace';
 
 interface IChatMessage {
   role: 'user' | 'assistant';
@@ -15,6 +16,8 @@ interface IPlanPlayerInputParams {
   campaignId: string;
   playerId: string;
   messages: IChatMessage[];
+  /** ID хода для диагностического трейса (DEBUG_TURN_TRACE=true). */
+  turnId?: string;
 }
 
 export interface IPlanPlayerInputResult {
@@ -45,15 +48,56 @@ export const planPlayerInput = async (input: IPlanPlayerInputParams): Promise<IP
 
   const messages = parseMessages(input.messages);
   const ctx = await loadLocationContext({ campaignId, playerId });
+  const trace = isTurnTraceEnabled();
+  const started = trace ? Date.now() : 0;
+  const iterations: Array<Record<string, unknown>> | undefined = trace ? [] : undefined;
 
-  const { steps, toolCalls } = await runPlanToolLoop({
-    system: buildPlanPrompt(ctx),
-    messages,
-    ctx: { campaignId, playerId },
-  });
+  let steps: IPlanStep[];
+  let toolCalls: IToolCallLog[];
+  let rawSteps: Awaited<ReturnType<typeof runPlanToolLoop>>['steps'];
+  try {
+    ({ steps: rawSteps, toolCalls } = await runPlanToolLoop({
+      system: buildPlanPrompt(ctx),
+      messages,
+      ctx: { campaignId, playerId },
+      traceIterations: iterations,
+    }));
+    steps = await fillPlanStepNames({ campaignId, steps: rawSteps });
+  } catch (e) {
+    if (trace)
+      writeTurnTrace({
+        event: 'plan_result',
+        turnId: input.turnId,
+        locationId: ctx.location.id,
+        locationName: ctx.location.name,
+        npcsHere: ctx.npcsHere.map((npc) => ({ id: npc.id, name: npc.name })),
+        iterations,
+        error: e instanceof Error ? e.message : String(e),
+        durationMs: Date.now() - started,
+      });
+    throw e;
+  }
+
+  if (trace) {
+    const lastFinal = [...(iterations ?? [])]
+      .reverse()
+      .find((it) => Array.isArray(it.rawToolCalls) && (it.rawToolCalls as unknown[]).length === 0);
+    writeTurnTrace({
+      event: 'plan_result',
+      turnId: input.turnId,
+      locationId: ctx.location.id,
+      locationName: ctx.location.name,
+      npcsHere: ctx.npcsHere.map((npc) => ({ id: npc.id, name: npc.name })),
+      rawToolCalls: toolCalls.map(traceToolLog),
+      rawResponse: lastFinal?.rawContent ?? null,
+      iterations,
+      steps,
+      durationMs: Date.now() - started,
+    });
+  }
 
   return {
-    steps: await fillPlanStepNames({ campaignId, steps }),
+    steps,
     toolCalls,
   };
 };

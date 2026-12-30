@@ -16,6 +16,8 @@ interface IChatWithNpcPostPurchaseParams {
   playerId: string;
   messages: IChatMessage[];
   purchase: IPostPurchase;
+  /** ID хода для диагностического трейса (DEBUG_TURN_TRACE=true). */
+  turnId?: string;
 }
 
 export interface IChatWithNpcPostPurchaseResult {
@@ -88,6 +90,7 @@ export const chatWithNpcPostPurchase = async (
     },
     npcName: chatCtx.npc.name,
     forbiddenTools: ['transfer_coins', 'get_coins'],
+    turnId: input.turnId,
   });
 
   return { say: reply.say, do: reply.do };

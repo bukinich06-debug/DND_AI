@@ -18,6 +18,15 @@ import type { IChatMessage, IRunPlayerTurnParams, ITurnReply, ITurnResult, ITurn
 import { ensureShopStock } from '@/services/shop/ensureShopStock';
 import { chatWithNpcPostPurchase } from '@/services/llm/npc/chatWithNpcPostPurchase';
 import { adjudicatePostPurchase } from '@/services/llm/master/adjudicatePostPurchase';
+import {
+  clipTraceText,
+  createTurnId,
+  isTurnTraceEnabled,
+  traceMessages,
+  traceRoles,
+  writeTurnTrace,
+} from '@/services/llm/trace/turnTrace';
+import { diffTurnState, snapshotTurnState } from '@/services/llm/trace/snapshotTurnState';
 
 const lastUserMessage = (messages: IChatMessage[]) => {
   for (let i = messages.length - 1; i >= 0; i--) {
@@ -58,7 +67,8 @@ const runStep = async (
   messages: IChatMessage[],
   step: IPlanStep,
   checkOutcome?: ICheckOutcome,
-  arrivalTitle?: string
+  arrivalTitle?: string,
+  turnId?: string
 ): Promise<{ reply: ITurnReply; requested: IRequestedCheck | null }> => {
   if (step.agent === 'npc') {
     // Разговор возможен только с NPC из текущей локации игрока.
@@ -69,6 +79,19 @@ const runStep = async (
     const npcIsHere =
       Boolean(player?.locationId) && npcLocations.some((link) => link.locationId === player?.locationId);
     if (!npcIsHere) {
+      if (isTurnTraceEnabled())
+        writeTurnTrace({
+          event: 'fallback_triggered',
+          turnId,
+          kind: 'npc_not_in_player_location',
+          reason:
+            'Планировщик или resume направил разговор к NPC, которого нет в текущей локации игрока; NPC-агент не вызван.',
+          npcId: step.npcId,
+          npcName: step.npcName,
+          npcLocationIds: npcLocations.map((link) => link.locationId),
+          playerLocationId: player?.locationId ?? null,
+          isResume: Boolean(checkOutcome),
+        });
       return {
         requested: null,
         reply: {
@@ -87,6 +110,7 @@ const runStep = async (
       messages,
       checkOutcome,
       arrivalTitle,
+      traceTurnId: turnId,
     });
 
     let finalOpenShop = result.openShop;
@@ -114,7 +138,14 @@ const runStep = async (
     };
   }
 
-  const result = await adjudicatePlayerAction({ campaignId, playerId, messages, checkOutcome });
+  const result = await adjudicatePlayerAction({
+    campaignId,
+    playerId,
+    messages,
+    checkOutcome,
+    turnId,
+    traceSource: 'api/turn',
+  });
   return {
     requested: result.check,
     reply: { agent: 'master', verdict: result.verdict, say: result.say, toolCalls: result.toolCalls },
@@ -185,7 +216,8 @@ const runPostPurchase = async (
   campaignId: string,
   playerId: string,
   rawMessages: unknown,
-  purchase: IPostPurchase
+  purchase: IPostPurchase,
+  turnId?: string
 ): Promise<ITurnResult> => {
   const messages = parseMessages(rawMessages, true);
   const npc = await getNpc(purchase.npcId);
@@ -197,6 +229,7 @@ const runPostPurchase = async (
     npcId: purchase.npcId,
     messages,
     purchase,
+    turnId,
   });
 
   const replies: ITurnReply[] = [
@@ -214,6 +247,7 @@ const runPostPurchase = async (
     playerId,
     messages,
     purchase,
+    turnId,
   });
 
   if (masterResult.say.trim()) {
@@ -228,25 +262,25 @@ const runPostPurchase = async (
   return { status: 'done', replies };
 };
 
-export const runPlayerTurn = async (input: IRunPlayerTurnParams): Promise<ITurnResult> => {
+const runPlayerTurnCore = async (input: IRunPlayerTurnParams, turnId?: string): Promise<ITurnResult> => {
   const campaignId = input.campaignId.trim();
   const playerId = input.playerId.trim();
   if (!campaignId) throw new Error('campaignId обязателен.');
   if (!playerId) throw new Error('playerId обязателен.');
 
-  if (input.postPurchase) return runPostPurchase(campaignId, playerId, input.messages, input.postPurchase);
+  if (input.postPurchase) return runPostPurchase(campaignId, playerId, input.messages, input.postPurchase, turnId);
 
   const messages = parseMessages(input.messages);
 
   if (input.resume) {
     const outcome = await loadOutcome(campaignId, playerId, input.rollId ?? '', input.check, input.resume);
     const step = await resumeStep(campaignId, input.resume);
-    const { reply } = await runStep(campaignId, playerId, messages, step, outcome);
+    const { reply } = await runStep(campaignId, playerId, messages, step, outcome, undefined, turnId);
     const replies: ITurnReply[] = [reply];
 
     for (let i = 0; i < input.resume.remainingSteps.length; i += 1) {
       const next = input.resume.remainingSteps[i];
-      const ran = await runStep(campaignId, playerId, messages, next);
+      const ran = await runStep(campaignId, playerId, messages, next, undefined, undefined, turnId);
       pushReply(replies, ran);
       if (!ran.requested) continue;
       const check = await resolveRequestedCheck({
@@ -285,14 +319,14 @@ export const runPlayerTurn = async (input: IRunPlayerTurnParams): Promise<ITurnR
     arrivalTitle = fired.title;
     steps = [{ agent: 'npc', npcId: fired.npcId, npcName: fired.npcName }];
   } else {
-    ({ steps } = await planPlayerInput({ campaignId, playerId, messages }));
+    ({ steps } = await planPlayerInput({ campaignId, playerId, messages, turnId }));
   }
 
   const replies: ITurnReply[] = [];
 
   for (let i = 0; i < steps.length; i += 1) {
     const step = steps[i];
-    const ran = await runStep(campaignId, playerId, messages, step, undefined, arrivalTitle);
+    const ran = await runStep(campaignId, playerId, messages, step, undefined, arrivalTitle, turnId);
     pushReply(replies, ran);
     if (!ran.requested) continue;
 
@@ -315,4 +349,92 @@ export const runPlayerTurn = async (input: IRunPlayerTurnParams): Promise<ITurnR
   }
 
   return { status: 'done', replies, ui: aggregateUi(replies) };
+};
+
+const lastUserMessageSafe = (messages: unknown): string | null => {
+  if (!Array.isArray(messages)) return null;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const item = messages[i] as { role?: unknown; content?: unknown } | null;
+    if (item && item.role === 'user' && typeof item.content === 'string') return item.content;
+  }
+  return null;
+};
+
+/**
+ * Обёртка хода с диагностическим трейсом. При выключенном DEBUG_TURN_TRACE
+ * сразу вызывает основную логику без дополнительных запросов и записи.
+ */
+export const runPlayerTurn = async (input: IRunPlayerTurnParams): Promise<ITurnResult> => {
+  if (!isTurnTraceEnabled()) return runPlayerTurnCore(input);
+
+  const turnId = createTurnId();
+  const started = Date.now();
+  const campaignId = typeof input.campaignId === 'string' ? input.campaignId.trim() : '';
+  const playerId = typeof input.playerId === 'string' ? input.playerId.trim() : '';
+  const rawMessages: unknown = input.messages;
+  const messageList = Array.isArray(rawMessages)
+    ? (rawMessages.filter((m) => m && typeof m === 'object') as Array<{ role: string; content?: string | null }>)
+    : [];
+  const isResume = Boolean(input.resume);
+
+  const before = campaignId && playerId ? await snapshotTurnState(campaignId, playerId) : null;
+  writeTurnTrace({
+    event: 'turn_start',
+    turnId,
+    source: 'api/turn',
+    campaignId,
+    playerId,
+    isResume,
+    isPostPurchase: Boolean(input.postPurchase),
+    playerInput: clipTraceText(lastUserMessageSafe(rawMessages)),
+    ...(isResume ? { resume: input.resume, check: input.check ?? null, rollId: input.rollId ?? null } : {}),
+    ...(input.postPurchase ? { postPurchase: input.postPurchase } : {}),
+    messagesCount: messageList.length,
+    messageRoles: traceRoles(messageList),
+    messages: traceMessages(messageList),
+  });
+
+  let result: ITurnResult;
+  try {
+    result = await runPlayerTurnCore(input, turnId);
+  } catch (e) {
+    const after = campaignId && playerId ? await snapshotTurnState(campaignId, playerId) : null;
+    writeTurnTrace({
+      event: 'turn_error',
+      turnId,
+      durationMs: Date.now() - started,
+      error: e instanceof Error ? e.message : String(e),
+      before,
+      after,
+      changes: diffTurnState(before, after),
+    });
+    throw e;
+  }
+
+  const after = campaignId && playerId ? await snapshotTurnState(campaignId, playerId) : null;
+  writeTurnTrace({
+    event: 'turn_end',
+    turnId,
+    durationMs: Date.now() - started,
+    status: result.status,
+    stepsCount: result.replies.length,
+    hasPendingCheck: result.status === 'need_check',
+    replies: result.replies.map((reply) =>
+      reply.agent === 'location'
+        ? { agent: 'location', locationId: reply.locationId, name: reply.name }
+        : reply.agent === 'npc'
+          ? { agent: 'npc', npcId: reply.npcId, npcName: reply.npcName, say: clipTraceText(reply.say), do: reply.do }
+          : {
+              agent: 'master',
+              verdict: reply.verdict,
+              say: clipTraceText(reply.say),
+              toolCalls: reply.toolCalls.map((call) => ({ name: call.name, ok: call.ok })),
+            }
+    ),
+    ...(result.status === 'need_check' ? { pendingCheck: result.check } : {}),
+    before,
+    after,
+    changes: diffTurnState(before, after),
+  });
+  return result;
 };

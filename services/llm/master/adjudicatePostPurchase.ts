@@ -16,6 +16,8 @@ interface IAdjudicatePostPurchaseParams {
   playerId: string;
   messages: IChatMessage[];
   purchase: IPostPurchase;
+  /** ID хода для диагностического трейса (DEBUG_TURN_TRACE=true). */
+  turnId?: string;
 }
 
 export interface IAdjudicatePostPurchaseResult {
@@ -84,6 +86,7 @@ export const adjudicatePostPurchase = async (
       playerId,
     },
     forbiddenTools: ['grant_catalog_item', 'transfer_coins', 'get_coins'],
+    turnId: input.turnId,
   });
 
   return {

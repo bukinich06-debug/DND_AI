@@ -4,6 +4,7 @@ import type { IToolContext } from '@/services/llm/tools/types';
 import { buildPlanUserMessage } from './buildPlanUserMessage';
 import { parsePlanReply, type IParsedPlanStep } from './parsePlanReply';
 import { planToolByName, planTools } from './planTools';
+import { clipTraceText, traceRawToolCalls, traceToolLog } from '@/services/llm/trace/turnTrace';
 
 const MAX_ROUNDS = 5;
 
@@ -21,6 +22,8 @@ interface IRunPlanToolLoopParams {
   system: string;
   messages: Array<{ role: 'user' | 'assistant'; content: string }>;
   ctx: IToolContext;
+  /** Коллектор итераций для диагностического трейса; передаётся только при DEBUG_TURN_TRACE=true. */
+  traceIterations?: Array<Record<string, unknown>>;
 }
 
 interface IRunPlanToolLoopResult {
@@ -59,7 +62,8 @@ const runOneTool = async (call: ILlmToolCall, ctx: IToolContext): Promise<IToolC
 const parseFinalContent = async (
   content: string,
   history: ILlmMessage[],
-  openAiTools: unknown[]
+  openAiTools: unknown[],
+  traceIterations?: Array<Record<string, unknown>>
 ): Promise<IParsedPlanStep[]> => {
   try {
     return parsePlanReply(content);
@@ -67,7 +71,15 @@ const parseFinalContent = async (
     history.push({ role: 'assistant', content });
     history.push({ role: 'user', content: RETRY_JSON_HINT });
 
+    const retryStarted = traceIterations ? Date.now() : 0;
     const retry = await sendLlmChat({ messages: history, temperature: 0.1, tools: openAiTools });
+    traceIterations?.push({
+      iter: 'json_retry',
+      rawContent: clipTraceText(typeof retry.content === 'string' ? retry.content : null),
+      rawToolCalls: traceRawToolCalls(retry.tool_calls),
+      tools: [],
+      durationMs: Date.now() - retryStarted,
+    });
     if (retry.tool_calls && retry.tool_calls.length > 0)
       throw firstError instanceof Error ? firstError : new Error('Некорректный ответ планировщика.');
 
@@ -81,6 +93,7 @@ export const runPlanToolLoop = async ({
   system,
   messages,
   ctx,
+  traceIterations,
 }: IRunPlanToolLoopParams): Promise<IRunPlanToolLoopResult> => {
   const openAiTools = planTools.map(toOpenAiCompatibleTool);
   const history: ILlmMessage[] = [
@@ -90,13 +103,21 @@ export const runPlanToolLoop = async ({
   const toolCalls: IToolCallLog[] = [];
 
   for (let round = 0; round < MAX_ROUNDS; round += 1) {
+    const iterStarted = traceIterations ? Date.now() : 0;
     const assistant = await sendLlmChat({ messages: history, temperature: 0.1, tools: openAiTools });
     const calls = assistant.tool_calls;
 
     if (!calls || calls.length === 0) {
       const content = typeof assistant.content === 'string' ? assistant.content.trim() : '';
+      traceIterations?.push({
+        iter: round,
+        rawContent: clipTraceText(typeof assistant.content === 'string' ? assistant.content : null),
+        rawToolCalls: [],
+        tools: [],
+        durationMs: Date.now() - iterStarted,
+      });
       if (!content) throw new Error('Пустой ответ LLM.');
-      return { steps: await parseFinalContent(content, history, openAiTools), toolCalls };
+      return { steps: await parseFinalContent(content, history, openAiTools, traceIterations), toolCalls };
     }
 
     history.push({
@@ -105,15 +126,24 @@ export const runPlanToolLoop = async ({
       tool_calls: calls,
     });
 
+    const executed: IToolCallLog[] = [];
     for (const call of calls) {
       const log = await runOneTool(call, ctx);
       toolCalls.push(log);
+      executed.push(log);
       history.push({
         role: 'tool',
         tool_call_id: call.id,
         content: JSON.stringify(log.ok ? { ok: true, result: log.result } : { ok: false, error: log.error }),
       });
     }
+    traceIterations?.push({
+      iter: round,
+      rawContent: clipTraceText(typeof assistant.content === 'string' ? assistant.content : null),
+      rawToolCalls: traceRawToolCalls(calls),
+      tools: executed.map(traceToolLog),
+      durationMs: Date.now() - iterStarted,
+    });
   }
 
   throw new Error('Превышен лимит вызовов tools за один ответ планировщика.');

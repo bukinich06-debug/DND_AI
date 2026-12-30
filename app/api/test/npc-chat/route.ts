@@ -4,6 +4,8 @@ import { requireDevTools } from '@/app/api/test/_shared/requireDevTools';
 import { normalizeSkillKey, normalizeToolKey } from '@/domain/player';
 import type { ICheckOutcome } from '@/services/llm/check/formatCheckOutcome';
 import { chatWithNpc } from '@/services/llm/npc/chatWithNpc';
+import { runWithStandaloneTrace } from '@/services/llm/trace/standaloneTrace';
+import { clipTraceText } from '@/services/llm/trace/turnTrace';
 
 interface IBody {
   campaignId: string;
@@ -59,7 +61,28 @@ export const POST = async (req: Request) => {
 
   try {
     const body = await parseJson<IBody>(req);
-    return ok(await chatWithNpc(parseBody(body)));
+    const input = parseBody(body);
+    return ok(
+      await runWithStandaloneTrace(
+        {
+          source: 'api/test/npc-chat',
+          campaignId: input.campaignId,
+          playerId: input.playerId,
+          messages: input.messages,
+          extra: {
+            npcId: input.npcId,
+            isResume: Boolean(input.checkOutcome),
+            checkOutcome: input.checkOutcome ?? null,
+          },
+        },
+        (turnId) => chatWithNpc({ ...input, traceTurnId: turnId }),
+        (result) => ({
+          stepsCount: 1,
+          hasPendingCheck: Boolean(result.check),
+          reply: { say: clipTraceText(result.say), do: result.do },
+        })
+      )
+    );
   } catch (e) {
     return toErrorResponse(e);
   }
