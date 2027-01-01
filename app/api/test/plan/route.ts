@@ -1,5 +1,6 @@
 import { parseJson } from '@/app/api/_shared/parseJson';
 import { ok, toErrorResponse } from '@/app/api/_shared/respond';
+import { requireDevTools } from '@/app/api/test/_shared/requireDevTools';
 import { planPlayerInput } from '@/services/llm/plan/planPlayerInput';
 
 interface IBody {
@@ -20,6 +21,9 @@ const parseBody = (body: IBody) => {
 };
 
 export const POST = async (req: Request) => {
+  const blocked = requireDevTools();
+  if (blocked) return blocked;
+
   try {
     const body = await parseJson<IBody>(req);
     return ok(await planPlayerInput(parseBody(body)));
