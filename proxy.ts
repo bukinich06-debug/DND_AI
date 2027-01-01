@@ -1,22 +1,16 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { authorizeGuestRequest, isGuestAuthStrict, withCors } from '@/app/api/_shared/guestAuth';
 
-const CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-  'Access-Control-Allow-Headers': 'Content-Type, Authorization',
-  'Access-Control-Max-Age': '86400',
-} as const;
+export const proxy = async (request: NextRequest) => {
+  if (request.method === 'OPTIONS') return withCors(request, new NextResponse(null, { status: 204 }));
 
-const withCors = (response: NextResponse) => {
-  for (const [key, value] of Object.entries(CORS_HEADERS)) response.headers.set(key, value);
-  return response;
-};
+  if (isGuestAuthStrict()) {
+    const denied = await authorizeGuestRequest(request);
+    if (denied) return withCors(request, denied);
+  }
 
-export const proxy = (request: NextRequest) => {
-  if (request.method === 'OPTIONS') return withCors(new NextResponse(null, { status: 204 }));
-
-  return withCors(NextResponse.next());
+  return withCors(request, NextResponse.next());
 };
 
 export const config = {

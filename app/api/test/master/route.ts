@@ -1,5 +1,6 @@
 import { parseJson } from '@/app/api/_shared/parseJson';
 import { ok, toErrorResponse } from '@/app/api/_shared/respond';
+import { requireDevTools } from '@/app/api/test/_shared/requireDevTools';
 import { adjudicatePlayerAction } from '@/services/llm/master/adjudicatePlayerAction';
 import { runWithStandaloneTrace } from '@/services/llm/trace/standaloneTrace';
 import { clipTraceText } from '@/services/llm/trace/turnTrace';
@@ -22,6 +23,9 @@ const parseBody = (body: IBody) => {
 };
 
 export const POST = async (req: Request) => {
+  const blocked = requireDevTools();
+  if (blocked) return blocked;
+
   try {
     const body = await parseJson<IBody>(req);
     const input = parseBody(body);

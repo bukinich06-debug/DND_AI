@@ -597,3 +597,18 @@ model EncounterLog {
   @@index([encounterId, createdAt])
   @@map("encounter_log")
 }
+
+/// Гостевая сессия плейтеста: один общий код доступа, у каждого гостя своя кампания
+model GuestSession {
+  id           String   @id @default(cuid())
+  tokenHash    String   @unique
+  campaignId   String
+  playerId     String
+  llmTurnCount Int      @default(0)
+  restartCount Int      @default(0)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  expiresAt    DateTime
+
+  @@map("guest_session")
+}
